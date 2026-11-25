@@ -4,10 +4,14 @@
 
 **把 Windows 的声音送到 HomePod，用键盘音量键直接调节。** WinPod 通过局域网使用 AirPlay 2 播放系统音频。你也可以只把音乐播放器送到 HomePod，让游戏继续走耳机。关闭主窗口后，托盘会继续管理播放。
 
+## 下载 Windows x64 版
+
+[下载免安装 ZIP](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.1.0/WinPod-0.1.0-win-x64.zip) · [中文安装指南](INSTALL.zh-CN.md)
+
 ## 第一次连接
 
-1. 准备一台 Windows 11 x64 电脑，让电脑和 HomePod 接入可互访的局域网。安装 Windows App Runtime 1.8 x64 和 VB-CABLE 虚拟声卡。需要逐程序均衡时，再安装独立的 Hi-Fi Cable。[Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) · [VB-Audio 驱动](https://vb-audio.com/Cable/)
-2. 按下方说明构建源码，运行 `dist\WinPod.exe`。移动程序时请一起复制整个 `dist` 目录。
+1. 准备一台 Windows 11 x64 电脑，让电脑和 HomePod 接入可互访的局域网。安装 Windows App Runtime 1.8 x64 和 VB-CABLE 虚拟声卡。需要逐程序均衡时，再安装独立的 Hi-Fi Cable。[Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive) · [VB-Audio 驱动](https://vb-audio.com/Cable/)
+2. 全部解压下载的程序包，运行 WinPod.exe。移动程序时请一起复制整个文件夹。
 3. 在「声音路由」里确认用于投送的虚拟声卡和断开后使用的本地输出。进入「设备」，选择发现的 HomePod，点击连接。需要配对时按提示输入 PIN，也支持手动填写局域网 IPv4 地址和端口。
 4. 播放一段音乐，试试键盘音量键。连接时 WinPod 会切到虚拟声卡，断开后会切回选定的本地输出。下次按 **Ctrl + Alt + H** 就能切换连接状态。
 
