@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><ApplicationIcon>../Assets/WinPod.ico</ApplicationIcon><RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained><PublishSingleFile>true</PublishSingleFile><DebugType>embedded</DebugType></PropertyGroup>
+ <ItemGroup>
+   <ProjectReference Include="../Core/WinPod.Core.csproj"/>
+   <PackageReference Include="NAudio.Wasapi" Version="2.2.1"/>
+   <Compile Include="../Shared/Protocol.cs" />
+   <Compile Include="../Shared/Studio.cs" />
+   <Content Include="../Native/WinPod.Audio.dll" Link="WinPod.Audio.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
+   <Content Include="../Engine/winpod-engine.exe;../Assets/WinPod.ico;../Assets/WinPod.png;../Assets/TrayIdle.ico;../Assets/TrayActive.ico" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
+   <Content Include="../Licenses/*" Link="Licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
+ </ItemGroup></Project>

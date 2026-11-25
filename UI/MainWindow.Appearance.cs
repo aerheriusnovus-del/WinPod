@@ -1,0 +1,232 @@
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.UI;
+using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.UI;
+using Windows.UI.ViewManagement;
+using WinRT.Interop;
+
+namespace WinPod.UI;
+
+public sealed partial class MainWindow
+{
+    AppearancePreferences preferences = new();
+    readonly AccentPalette lightPalette = new(), darkPalette = new();
+    readonly ComboBox themeMenu = new(), accentMenu = new();
+    readonly Border accentSample = new() { Width = 22, Height = 22, CornerRadius = new(5) };
+    readonly TextBlock accentValue = new() { VerticalAlignment = VerticalAlignment.Center };
+    Border? customColorRow;
+    bool updatingAppearance;
+    string? lastTheme;
+
+    void InitializeAppearance(StackPanel host)
+    {
+        try { preferences = AppearancePreferences.Load(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowError("外观设置暂时无法读取。"); }
+
+        var palette = new ResourceDictionary();
+        palette.ThemeDictionaries["Light"] = lightPalette.Brushes;
+        palette.ThemeDictionaries["Dark"] = darkPalette.Brushes;
+        palette.ThemeDictionaries["HighContrast"] = new ResourceDictionary();
+        Root.Resources.MergedDictionaries.Add(palette);
+        if (DesktopAcrylicController.IsSupported()) SystemBackdrop = new DesktopAcrylicBackdrop();
+        else if (MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop();
+
+        host.Spacing = 6;
+        host.Children.Add(SectionTitle("外观"));
+        themeMenu.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
+        themeMenu.MinWidth = 116;
+        AutomationProperties.SetName(themeMenu, "应用模式");
+        AutomationProperties.SetAutomationId(themeMenu, "AppearanceMode");
+        host.Children.Add(PreferenceRow("\uE793", "应用模式", themeMenu));
+        accentMenu.ItemsSource = new[] { "Windows 主题色", "自定义" };
+        accentMenu.MinWidth = 116;
+        AutomationProperties.SetName(accentMenu, "主题色来源");
+        AutomationProperties.SetAutomationId(accentMenu, "AppearanceAccent");
+        host.Children.Add(PreferenceRow("\uE790", "主题色", accentMenu));
+
+        var chip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
+        chip.Children.Add(accentSample);
+        chip.Children.Add(accentValue);
+        var pick = new Button { Content = chip, MinWidth = 116 };
+        AutomationProperties.SetName(pick, "选择自定义主题色");
+        AutomationProperties.SetAutomationId(pick, "PickAccent");
+        pick.Click += async (_, _) => await ChooseAccent();
+        customColorRow = PreferenceRow("\uE2B1", "自定义颜色", pick);
+        host.Children.Add(customColorRow);
+
+        themeMenu.SelectionChanged += (_, _) => {
+            if (!updatingAppearance && themeMenu.SelectedIndex >= 0)
+                CommitAppearance(preferences with { Mode = themeMenu.SelectedIndex switch { 1 => "light", 2 => "dark", _ => "system" } });
+        };
+        accentMenu.SelectionChanged += (_, _) => {
+            if (!updatingAppearance && accentMenu.SelectedIndex >= 0)
+                CommitAppearance(preferences with { CustomAccent = accentMenu.SelectedIndex == 1 });
+        };
+
+        uiSettings.ColorValuesChanged += SystemColorsChanged;
+        Closed += (_, _) => {
+            uiSettings.ColorValuesChanged -= SystemColorsChanged;
+        };
+        ApplyAppearance();
+    }
+
+    static TextBlock SectionTitle(string text) => new() {
+        Text = text, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        Margin = new(0, 6, 0, 5)
+    };
+
+    Border PreferenceRow(string glyph, string label, FrameworkElement control)
+    {
+        var row = new Grid { ColumnSpacing = 14 };
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.Children.Add(new FontIcon { Glyph = glyph, FontSize = 19, Width = 22, VerticalAlignment = VerticalAlignment.Center });
+        var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(text, 1);
+        row.Children.Add(text);
+        control.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(control, 2);
+        row.Children.Add(control);
+        return new Border { Style = (Style)Root.Resources["Card"], Child = row, MinHeight = 62 };
+    }
+
+    void SystemColorsChanged(UISettings sender, object args) => RefreshSystemAppearance();
+    int appearanceQueued;
+    void RefreshSystemAppearance()
+    {
+        if (System.Threading.Interlocked.Exchange(ref appearanceQueued, 1) != 0) return;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => {
+            System.Threading.Interlocked.Exchange(ref appearanceQueued, 0);
+            if (!closed) ApplyAppearance();
+        });
+    }
+
+    void ApplyAppearance()
+    {
+        bool dark = preferences.Mode switch {
+            "light" => false, "dark" => true,
+            _ => uiSettings.GetColorValue(UIColorType.Foreground).G > 128
+        };
+        var selected = ReadAccent(preferences.Accent);
+        Color? custom = preferences.CustomAccent ? selected : null;
+        lightPalette.Update(false, custom, uiSettings);
+        darkPalette.Update(true, custom, uiSettings);
+        var theme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        if (Root.RequestedTheme != theme) Root.RequestedTheme = theme;
+        var contrast = new ContrastInfo { Size = (uint)Marshal.SizeOf<ContrastInfo>() };
+        bool highContrast = SystemParametersInfo(0x42, contrast.Size, ref contrast, 0) && (contrast.Flags & 1) != 0;
+        if (SystemBackdrop == null || highContrast)
+            Root.Background = new SolidColorBrush(highContrast ? uiSettings.GetColorValue(UIColorType.Background) :
+                dark ? Color.FromArgb(255, 32, 32, 34) : Color.FromArgb(255, 245, 245, 247));
+        else Root.Background = null;
+        string effective = highContrast ? "contrast" : dark ? "dark" : "light";
+        if (lastTheme != effective) {
+            int immersive = dark && !highContrast ? 1 : 0;
+            DwmSetWindowAttribute(WindowNative.GetWindowHandle(this), 20, ref immersive, sizeof(int));
+            lastTheme = effective;
+        }
+        updatingAppearance = true;
+        try {
+            themeMenu.SelectedIndex = preferences.Mode switch { "dark" => 2, "light" => 1, _ => 0 };
+            accentMenu.SelectedIndex = preferences.CustomAccent ? 1 : 0;
+            if (customColorRow != null) customColorRow.Visibility = preferences.CustomAccent ? Visibility.Visible : Visibility.Collapsed;
+            accentSample.Background = new SolidColorBrush(selected);
+            accentValue.Text = ColorHex(selected);
+        } finally { updatingAppearance = false; }
+    }
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(nint hwnd, uint attribute, ref int value, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ContrastInfo { public uint Size, Flags; public nint Scheme; }
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    static extern bool SystemParametersInfo(uint action, uint size, ref ContrastInfo contrast, uint flags);
+
+    static Color ReadAccent(string? hex)
+    {
+        if (hex is { Length: 7 } && hex[0] == '#' && uint.TryParse(hex[1..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint value))
+            return Color.FromArgb(255, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
+        return Color.FromArgb(255, 0, 120, 212);
+    }
+    static string ColorHex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    bool CommitAppearance(AppearancePreferences next)
+    {
+        try { if (next != preferences) { next.Save(); preferences = next; RefreshSystemAppearance(); }
+            return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+            RefreshSystemAppearance(); ShowError("无法保存 WinPod 外观设置。"); return false;
+        }
+    }
+
+    async Task ChooseAccent()
+    {
+        var picker = new ColorPicker {
+            Color = ReadAccent(preferences.Accent), IsAlphaEnabled = false, IsHexInputVisible = true,
+            IsColorSliderVisible = true, IsColorChannelTextInputVisible = true
+        };
+        var dialog = new ContentDialog {
+            Title = "选择主题色", Content = picker, PrimaryButtonText = "应用", CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary, XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            CommitAppearance(preferences with { Accent = ColorHex(picker.Color), CustomAccent = true });
+    }
+
+    string DisplayName(Device? device)
+    {
+        if (device == null) return "选择音箱";
+        return preferences.Devices.GetValueOrDefault(device.Id)?.Name is { Length: > 0 } name ? name : device.Name;
+    }
+
+    string? DisplayFinish(Device? device) => device == null ? null : preferences.Devices.GetValueOrDefault(device.Id)?.Finish;
+
+    async Task<bool> EditDeviceAppearance(Device device)
+    {
+        var product = HomePodCatalog.Resolve(device.Model);
+        var saved = preferences.Devices.GetValueOrDefault(device.Id);
+        var form = new StackPanel { Spacing = 12, MinWidth = 225 };
+        var name = new TextBox { Header = "WinPod 显示名称", PlaceholderText = device.Name, Text = saved?.Name ?? "", MaxLength = 64 };
+        form.Children.Add(name);
+
+        var finishes = new ComboBox { Header = "机身展示颜色", HorizontalAlignment = HorizontalAlignment.Stretch };
+        int index = Array.FindIndex(product.Colors, c => c.Key == saved?.Finish);
+        if (product.Colors.Length > 0) {
+            finishes.ItemsSource = product.Colors.Select(c => c.Name).ToArray();
+            finishes.SelectedIndex = Math.Max(index, 0);
+            var image = new Image { Height = 104, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center };
+            void Preview() {
+                if (finishes.SelectedIndex >= 0 && product.ImageUri(product.Colors[finishes.SelectedIndex].Key) is {} uri)
+                    image.Source = new BitmapImage(uri) { DecodePixelHeight = 200 };
+            }
+            finishes.SelectionChanged += (_, _) => Preview();
+            Preview();
+            form.Children.Add(finishes);
+            form.Children.Add(image);
+        }
+
+        var dialog = new ContentDialog {
+            Title = "编辑音箱外观", Content = form, PrimaryButtonText = "保存", SecondaryButtonText = "恢复默认",
+            CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary, XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme
+        };
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.None) return false;
+        string? alias = name.Text.Trim();
+        if (string.IsNullOrEmpty(alias) || alias == device.Name) alias = null;
+        string? color = finishes.SelectedIndex > 0 ? product.Colors[finishes.SelectedIndex].Key : null;
+        var devices = new Dictionary<string, DeviceAppearance>(preferences.Devices);
+        if (result == ContentDialogResult.Secondary || (alias == null && color == null)) devices.Remove(device.Id);
+        else devices[device.Id] = new(alias, color);
+        return CommitAppearance(preferences with { Devices = devices });
+    }
+}
+

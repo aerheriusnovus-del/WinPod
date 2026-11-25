@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+Engine/target/
+dist/
+backups/
+
+Native/WinPod.Audio.dll
+Engine/winpod-engine.exe
+.vs/
+*.user
+*.dmp
+.env

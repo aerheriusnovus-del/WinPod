@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework><TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion><RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained><WindowsPackageType>None</WindowsPackageType><WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained><UseWinUI>true</UseWinUI><Platforms>x64</Platforms><ApplicationIcon>../Assets/WinPod.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest></PropertyGroup>
+ <ItemGroup><PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001"/><Compile Include="../Shared/Protocol.cs"/></ItemGroup>
+ <ItemGroup><Compile Include="../Shared/Studio.cs"/><Content Include="../Assets/HomePods/*.png" Link="HomePods/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/></ItemGroup>
+ <!-- Unpackaged MRT builds generate the PRI and XBFs but omit them from dotnet publish. -->
+ <Target Name="PublishWindowResources" AfterTargets="Publish">
+   <ItemGroup><WindowResource Include="$(TargetDir)$(AssemblyName).pri;$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf"/></ItemGroup>
+   <Copy SourceFiles="@(WindowResource)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true"/>
+ </Target>
+</Project>

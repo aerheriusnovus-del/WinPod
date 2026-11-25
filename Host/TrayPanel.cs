@@ -1,0 +1,152 @@
+using System.Drawing.Drawing2D;
+
+namespace WinPod;
+
+internal sealed class TrayPanel : UserControl
+{
+    internal static Color Surface => SystemInformation.HighContrast ? SystemColors.Menu : Color.FromArgb(236, 236, 239);
+    internal static Color Ink => SystemInformation.HighContrast ? SystemColors.MenuText : Color.FromArgb(30, 31, 36);
+    internal static Color Muted => SystemInformation.HighContrast ? SystemColors.MenuText : Color.FromArgb(99, 102, 113);
+    internal static Color Accent => SystemInformation.HighContrast ? SystemColors.HotTrack : Color.FromArgb(26, 104, 173);
+    internal static Color Track => SystemInformation.HighContrast ? SystemColors.ControlDark : Color.FromArgb(221, 221, 225);
+    static readonly (int Ms, string Label, string Glyph)[] Presets =
+        [(120, "低延迟", "\uE945"), (180, "平衡", "\uE9E9"), (240, "日常", "\uE8D6"), (300, "大缓冲", "\uE81C")];
+
+    readonly Font body, emphasis, small, symbols;
+    readonly int dpi;
+    readonly Action dismiss;
+    readonly TrayButton playTab, delayTab, device, mute, mark;
+    readonly Label level;
+    readonly TrackBar slider;
+    readonly Control[] playback, delays;
+    readonly TrayButton[] choices = new TrayButton[Presets.Length];
+    readonly TrayButton custom;
+    bool delayPage;
+    string? receiverId;
+    bool connected;
+
+    public TrayPanel(int dpi, Action<Command> run, Action open, Action settings, Action quit, Action editLatency, Action dismiss)
+    {
+        this.dpi = dpi;
+        this.dismiss = dismiss;
+        AutoScaleMode = AutoScaleMode.None;
+        DoubleBuffered = true;
+        BackColor = Surface;
+        Size = new Size(D(316), D(347));
+        body = new("Microsoft YaHei UI", 9.75f);
+        emphasis = new(body.FontFamily, 10.75f, FontStyle.Bold);
+        small = new(body.FontFamily, 8.75f);
+        symbols = new("Segoe MDL2 Assets", 12);
+        Add(new Label { Text = "WinPod", Font = emphasis, ForeColor = Ink, TextAlign = ContentAlignment.MiddleLeft }, 16, 7, 200, 31);
+        Button("设置", "\uE713", 269, 6, 32, 32, settings, TrayButtonKind.Icon);
+        playTab = Button("播放", "", 15, 47, 142, 25, () => SelectPage(false), TrayButtonKind.Tab);
+        delayTab = Button("延迟", "", 158, 47, 143, 25, () => SelectPage(true), TrayButtonKind.Tab);
+
+        device = Button("HomePod", "\uE7F5", 9, 83, 298, 58, () => {
+            if (!connected && receiverId == null) { open(); return; }
+            dismiss();
+            run(connected ? new("stop") : new("connect", receiverId));
+        }, TrayButtonKind.Device);
+        var volumeIcon = Add(new Label { Text = "\uE767", ForeColor = Muted, Font = symbols, TextAlign = ContentAlignment.MiddleCenter }, 17, 154, 33, 29);
+        var volumeTitle = Add(new Label { Text = "音量", ForeColor = Ink, Font = body, TextAlign = ContentAlignment.MiddleLeft }, 60, 147, 104, 31);
+        level = Add(new Label { ForeColor = Muted, Font = small, TextAlign = ContentAlignment.MiddleRight }, 214, 147, 74, 31);
+        slider = Add(new TrackBar { Minimum = 0, Maximum = 100, TickStyle = TickStyle.None, AutoSize = false,
+            AccessibleName = "HomePod 音量", BackColor = Surface }, 56, 177, 238, 30);
+        slider.Scroll += (_, _) => { level.Text = $"{slider.Value}%"; run(new("volume", Value: slider.Value)); };
+        mark = Button("标记刚才的卡顿", "\uE7C1", 9, 220, 298, 42, () => { dismiss(); run(new("mark")); });
+        playback = [device, volumeIcon, volumeTitle, level, slider, mark];
+
+        for (int i = 0; i < Presets.Length; i++)
+        {
+            var preset = Presets[i];
+            var choice = Button(preset.Label, preset.Glyph, 9, 80 + 37 * i, 298, 36,
+                () => { dismiss(); run(new("latency", Value: preset.Ms)); }, TrayButtonKind.Choice);
+            choice.SetDetail("", $"{preset.Ms} ms", false);
+            choices[i] = choice;
+        }
+        custom = Button("自定义延迟…", "\uE70F", 9, 229, 298, 36, editLatency, TrayButtonKind.Choice);
+        delays = [..choices, custom];
+        mute = Button("静音", "\uE74F", 9, 273, 298, 32, () => run(new("mute")), TrayButtonKind.Switch);
+        Button("打开主窗口", "\uE8A7", 9, 307, 170, 34, open);
+        Button("退出", "\uE7E8", 231, 307, 76, 34, quit);
+        SelectPage(false);
+    }
+
+    int D(int value) => (int)Math.Round(value * dpi / 96d);
+    T Add<T>(T control, int x, int y, int w, int h) where T : Control
+    {
+        control.Bounds = new Rectangle(D(x), D(y), D(w), D(h));
+        Controls.Add(control);
+        return control;
+    }
+
+    TrayButton Button(string text, string glyph, int x, int y, int w, int h, Action click, TrayButtonKind kind = TrayButtonKind.Action)
+    {
+        var b = new TrayButton(text, glyph, kind, dpi, body, emphasis, small, symbols);
+        b.Click += (_, _) => click();
+        return Add(b, x, y, w, h);
+    }
+
+    void SelectPage(bool delay)
+    {
+        delayPage = delay;
+        foreach (var item in playback) item.Visible = !delay;
+        foreach (var item in delays) item.Visible = delay;
+        playTab.SetDetail("", "", !delay);
+        delayTab.SetDetail("", "", delay);
+        Invalidate();
+    }
+
+    public void ShowState(Panel state)
+    {
+        string? id = state.Current ?? state.Last;
+        var receiver = state.Devices.FirstOrDefault(d => d.Id == id) ?? (state.Devices.Length == 1 ? state.Devices[0] : null);
+        receiverId = receiver?.Id;
+        connected = state.Active;
+        device.Text = receiver?.Name ?? "HomePod";
+        string command = state.Active ? "断开连接" : "连接";
+        string shortcut = state.HotkeyReady && state.Hotkey.Length > 0 ? "   "+Chord.Label(state.Hotkey) : "";
+        device.SetDetail($"{state.Status} · {command}{shortcut}", "", state.Active);
+        device.AccessibleName = $"{command} {device.Text}";
+        mark.Enabled = state.Active;
+        slider.Enabled = state.Volume.HasValue;
+        if (state.Volume is int value && !slider.Capture) slider.Value = value;
+        level.Text = state.Volume.HasValue ? $"{slider.Value}%" : "—";
+        mute.Enabled = state.CanMute;
+        mute.SetDetail("", "", state.Volume == 0);
+        for (int i = 0; i < Presets.Length; i++)
+            choices[i].SetDetail("", $"{Presets[i].Ms} ms", state.Latency == Presets[i].Ms);
+        bool isCustom = !Presets.Any(preset => preset.Ms == state.Latency);
+        custom.SetDetail("", isCustom ? $"{state.Latency} ms" : "", isCustom);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var track = new SolidBrush(Track);
+        g.FillRoundedRectangle(track, new Rectangle(D(12), D(44), D(292), D(31)), new Size(D(10), D(10)));
+        using var rule = new Pen(SystemInformation.HighContrast ? SystemColors.WindowFrame : Color.FromArgb(215, 215, 220));
+        g.DrawLine(rule, 1, D(269), Width - 2, D(269));
+        g.DrawRoundedRectangle(rule, new Rectangle(0, 0, Width - 1, Height - 1), new Size(D(10), D(10)));
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys key)
+    {
+        if (key == Keys.Escape) { dismiss(); return true; }
+        if ((playTab.Focused || delayTab.Focused) && key is Keys.Left or Keys.Right)
+        {
+            SelectPage(!delayPage);
+            (delayPage ? delayTab : playTab).Focus();
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, key);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) { body.Dispose(); emphasis.Dispose(); small.Dispose(); symbols.Dispose(); }
+    }
+}
