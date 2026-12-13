@@ -1,91 +1,192 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+
 namespace WinPod.Core;
+
+public abstract class ObservableObject : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    protected bool Set<T>(ref T field, T value, [CallerMemberName] string? property = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return false;
+        }
+        field = value;
+        Notify(property);
+        return true;
+    }
+
+    protected void Notify([CallerMemberName] string? property = null) =>
+        PropertyChanged?.Invoke(this, new(property));
+}
 
 public sealed class ReceiverOptions : ObservableObject
 {
     public void CopyFrom(ReceiverOptions source)
     {
-        AutoConnect = source.AutoConnect; Hidden = source.Hidden; Volume = source.Volume;
-        LatencyMode = source.LatencyMode; CustomBufferMs = source.CustomBufferMs; StandbySeconds = source.StandbySeconds;
+        AutoConnect = source.AutoConnect;
+        Hidden = source.Hidden;
+        Volume = source.Volume;
+        LatencyMode = source.LatencyMode;
+        CustomBufferMs = source.CustomBufferMs;
+        StandbySeconds = source.StandbySeconds;
     }
+
     private bool? _AutoConnect = null;
     public bool? AutoConnect { get => _AutoConnect; set => Set(ref _AutoConnect, value); }
+
     private bool _Hidden = false;
     public bool Hidden { get => _Hidden; set => Set(ref _Hidden, value); }
+
     private int? _Volume = null;
     public int? Volume { get => _Volume; set => Set(ref _Volume, value); }
+
     private string? _LatencyMode = null;
     public string? LatencyMode { get => _LatencyMode; set => Set(ref _LatencyMode, value); }
+
     private int? _CustomBufferMs = null;
     public int? CustomBufferMs { get => _CustomBufferMs; set => Set(ref _CustomBufferMs, value); }
+
     private double? _StandbySeconds = null;
     public double? StandbySeconds { get => _StandbySeconds; set => Set(ref _StandbySeconds, value); }
 }
+
 public sealed record ManualReceiver(string Id, string Name, string Host, int Port);
+
+public sealed record StereoGroup(string Id, string Name, string PrimaryId, string SecondaryId);
+
 public sealed class AppSettings : ObservableObject
 {
     public int SchemaVersion { get; set; } = 2;
+
     private bool _StartAtLogin = false;
     public bool StartAtLogin { get => _StartAtLogin; set => Set(ref _StartAtLogin, value); }
+
     private bool _MuteWhileStreaming = true;
     public bool MuteWhileStreaming { get => _MuteWhileStreaming; set => Set(ref _MuteWhileStreaming, value); }
+
     private bool _SyncWindowsVolume;
     public bool SyncWindowsVolume { get => _SyncWindowsVolume; set => Set(ref _SyncWindowsVolume, value); }
+
     private bool _WindowsMasterVolume = true;
     public bool WindowsMasterVolume { get => _WindowsMasterVolume; set => Set(ref _WindowsMasterVolume, value); }
+
     private bool _AutoConnectOnDiscover = false;
     public bool AutoConnectOnDiscover { get => _AutoConnectOnDiscover; set => Set(ref _AutoConnectOnDiscover, value); }
+
     private bool _ForceReconnect = false;
     public bool ForceReconnect { get => _ForceReconnect; set => Set(ref _ForceReconnect, value); }
+
     private int _MaxReconnectAttempts = 5;
     public int MaxReconnectAttempts { get => _MaxReconnectAttempts; set => Set(ref _MaxReconnectAttempts, value); }
+
+    private bool _AvoidBusySpeaker = true;
+    public bool AvoidBusySpeaker { get => _AvoidBusySpeaker; set => Set(ref _AvoidBusySpeaker, value); }
+
+    private bool _HotkeyToastEnabled = true;
+    public bool HotkeyToastEnabled { get => _HotkeyToastEnabled; set => Set(ref _HotkeyToastEnabled, value); }
+
+    private bool _AutoGameLatency = false;
+    public bool AutoGameLatency { get => _AutoGameLatency; set => Set(ref _AutoGameLatency, value); }
+
+    private int? _CalibratedOffsetMs = null;
+    public int? CalibratedOffsetMs { get => _CalibratedOffsetMs; set => Set(ref _CalibratedOffsetMs, value); }
+
+    private bool _IdleDisconnectEnabled = false;
+    public bool IdleDisconnectEnabled { get => _IdleDisconnectEnabled; set => Set(ref _IdleDisconnectEnabled, value); }
+
+    private int _IdleDisconnectMinutes = 15;
+    public int IdleDisconnectMinutes { get => _IdleDisconnectMinutes; set => Set(ref _IdleDisconnectMinutes, value); }
+
+    private bool _IdleDisconnectScheduleOnly = true;
+    public bool IdleDisconnectScheduleOnly { get => _IdleDisconnectScheduleOnly; set => Set(ref _IdleDisconnectScheduleOnly, value); }
+
+    private string _IdleDisconnectStart = "23:00";
+    public string IdleDisconnectStart { get => _IdleDisconnectStart; set => Set(ref _IdleDisconnectStart, value); }
+
+    private string _IdleDisconnectEnd = "07:00";
+    public string IdleDisconnectEnd { get => _IdleDisconnectEnd; set => Set(ref _IdleDisconnectEnd, value); }
+
     // Retired layout preferences always use the compact panel defaults.
     public bool ShowWiderVolume { get => false; set { } }
     public bool ShowStreamingModes { get => true; set { } }
     public bool ShowMasterControl { get => true; set { } }
+
     private string _UiLanguage = "system";
     public string UiLanguage { get => _UiLanguage; set => Set(ref _UiLanguage, value); }
+
     private string _Theme = "system";
     public string Theme { get => _Theme; set => Set(ref _Theme, value); }
+
     private string _StreamSampleRate = "44100";
     public string StreamSampleRate { get => _StreamSampleRate; set => Set(ref _StreamSampleRate, value); }
+
     private string _LatencyMode = "normal";
     public string LatencyMode { get => _LatencyMode; set => Set(ref _LatencyMode, value); }
+
     private int _CustomBufferMs = 1000;
     public int CustomBufferMs { get => _CustomBufferMs; set => Set(ref _CustomBufferMs, value); }
+
     private bool _StandbyEnabled = false;
     public bool StandbyEnabled { get => _StandbyEnabled; set => Set(ref _StandbyEnabled, value); }
+
     private double _StandbySilenceSeconds = 10;
     public double StandbySilenceSeconds { get => _StandbySilenceSeconds; set => Set(ref _StandbySilenceSeconds, value); }
+
     private string _CaptureMode = "loopback";
     public string CaptureMode { get => _CaptureMode; set => Set(ref _CaptureMode, value); }
+
     private string? _CaptureEndpoint = null;
     public string? CaptureEndpoint { get => _CaptureEndpoint; set => Set(ref _CaptureEndpoint, value); }
+
     public void RefreshCaptureEndpoint() => Notify(nameof(CaptureEndpoint));
+
     private int _MasterVolume = 100;
     public int MasterVolume { get => _MasterVolume; set => Set(ref _MasterVolume, value); }
+
     public string? LastReceiverId { get; set; }
     public string? LastReceiverName { get; set; }
     public string? LastReceiverModel { get; set; }
+
     public Dictionary<string, ReceiverOptions> Receivers { get; set; } = new(StringComparer.Ordinal);
     public ObservableCollection<ManualReceiver> ManualReceivers { get; set; } = [];
+    public ObservableCollection<StereoGroup> StereoGroups { get; set; } = [];
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+
     public ReceiverOptions Options(string id)
     {
-        if (!Receivers.TryGetValue(id, out var options)) Receivers[id] = options = new();
+        if (!Receivers.TryGetValue(id, out var options))
+        {
+            Receivers[id] = options = new();
+        }
         return options;
     }
+
     public ReceiverOptions ReadOptions(string id) => Receivers.GetValueOrDefault(id) ?? new();
+
     public int Latency(string id)
     {
         var options = ReadOptions(id);
-        return (options.LatencyMode ?? LatencyMode) switch { "realtime" => 120, "buffered" => 500, "custom" => Math.Clamp(options.CustomBufferMs ?? CustomBufferMs, 0, 2000), _ => 240 };
+        return (options.LatencyMode ?? LatencyMode) switch
+        {
+            "realtime" => 120,
+            "buffered" => 500,
+            "custom" => Math.Clamp(options.CustomBufferMs ?? CustomBufferMs, 0, 2000),
+            _ => 240
+        };
     }
+
     public double Gain(string id) => Math.Clamp(MasterVolume, 0, 100) / 100d;
+
     public string? EffectiveEndpoint => CaptureMode == "loopback" ? null : CaptureEndpoint;
+
     public string? Validate()
     {
         if (UiLanguage is not ("system" or "en" or "zh")) return L.Get("Select a valid language.");
@@ -107,22 +208,55 @@ public sealed class AppSettings : ObservableObject
             if (options.StandbySeconds is { } seconds && (!double.IsFinite(seconds) || seconds is < 5 or > 300)) return L.Get("Device standby threshold must be between 5 and 300 seconds.");
         }
         if (ManualReceivers.Any(r => string.IsNullOrWhiteSpace(r.Host) || r.Port is < 1 or > 65535)) return L.Get("Manual receivers require a valid address and port (1–65535).");
+        if (IdleDisconnectMinutes is < 1 or > 240) return "Idle disconnect timeout must be between 1 and 240 minutes.";
+        if (!TryParseClock(IdleDisconnectStart, out _) || !TryParseClock(IdleDisconnectEnd, out _)) return "Select a valid HH:mm time range.";
+        if (StereoGroups.Any(g => string.IsNullOrWhiteSpace(g.PrimaryId) || string.IsNullOrWhiteSpace(g.SecondaryId) || g.PrimaryId == g.SecondaryId)) return "Stereo groups require two distinct speakers.";
+        if (CalibratedOffsetMs is < 0 or > 2000) return "Calibrated offset must be between 0 and 2000 ms.";
         return null;
     }
+
+    public static bool TryParseClock(string? text, out TimeOnly time) =>
+        TimeOnly.TryParseExact(text?.Trim(), ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+
+    public static bool IsInTimeRange(TimeOnly now, string startText, string endText)
+    {
+        if (!TryParseClock(startText, out var start) || !TryParseClock(endText, out var end)) return false;
+        if (start == end) return true;
+        return start < end ? now >= start && now < end : now >= start || now < end;
+    }
+
     public void CopyFrom(AppSettings source)
     {
         SchemaVersion = source.SchemaVersion;
-        StartAtLogin = source.StartAtLogin; MuteWhileStreaming = source.MuteWhileStreaming;
+        StartAtLogin = source.StartAtLogin;
+        MuteWhileStreaming = source.MuteWhileStreaming;
         SyncWindowsVolume = source.SyncWindowsVolume;
         WindowsMasterVolume = source.WindowsMasterVolume;
-        AutoConnectOnDiscover = source.AutoConnectOnDiscover; ForceReconnect = source.ForceReconnect;
-        MaxReconnectAttempts = source.MaxReconnectAttempts; UiLanguage = source.UiLanguage; Theme = source.Theme;
+        AutoConnectOnDiscover = source.AutoConnectOnDiscover;
+        ForceReconnect = source.ForceReconnect;
+        MaxReconnectAttempts = source.MaxReconnectAttempts;
+        AvoidBusySpeaker = source.AvoidBusySpeaker;
+        HotkeyToastEnabled = source.HotkeyToastEnabled;
+        AutoGameLatency = source.AutoGameLatency;
+        CalibratedOffsetMs = source.CalibratedOffsetMs;
+        IdleDisconnectEnabled = source.IdleDisconnectEnabled;
+        IdleDisconnectMinutes = source.IdleDisconnectMinutes;
+        IdleDisconnectScheduleOnly = source.IdleDisconnectScheduleOnly;
+        IdleDisconnectStart = source.IdleDisconnectStart;
+        IdleDisconnectEnd = source.IdleDisconnectEnd;
+        UiLanguage = source.UiLanguage;
+        Theme = source.Theme;
         StreamSampleRate = source.StreamSampleRate;
-        LatencyMode = source.LatencyMode; CustomBufferMs = source.CustomBufferMs;
-        StandbyEnabled = source.StandbyEnabled; StandbySilenceSeconds = source.StandbySilenceSeconds;
-        CaptureMode = source.CaptureMode; CaptureEndpoint = source.CaptureEndpoint;
-        MasterVolume = source.MasterVolume; LastReceiverId = source.LastReceiverId;
-        LastReceiverName = source.LastReceiverName; LastReceiverModel = source.LastReceiverModel;
+        LatencyMode = source.LatencyMode;
+        CustomBufferMs = source.CustomBufferMs;
+        StandbyEnabled = source.StandbyEnabled;
+        StandbySilenceSeconds = source.StandbySilenceSeconds;
+        CaptureMode = source.CaptureMode;
+        CaptureEndpoint = source.CaptureEndpoint;
+        MasterVolume = source.MasterVolume;
+        LastReceiverId = source.LastReceiverId;
+        LastReceiverName = source.LastReceiverName;
+        LastReceiverModel = source.LastReceiverModel;
         Extra = source.Extra?.ToDictionary(p => p.Key, p => p.Value.Clone());
         foreach (var id in Receivers.Keys.Except(source.Receivers.Keys).ToArray()) Receivers.Remove(id);
         foreach (var (id, options) in source.Receivers) Options(id).CopyFrom(options);
@@ -131,14 +265,34 @@ public sealed class AppSettings : ObservableObject
         {
             var receiver = source.ManualReceivers[i];
             var index = ManualReceivers.IndexOf(receiver);
-            if (index < 0) ManualReceivers.Insert(i, receiver); else if (index != i) ManualReceivers.Move(index, i);
+            if (index < 0) ManualReceivers.Insert(i, receiver);
+            else if (index != i) ManualReceivers.Move(index, i);
+        }
+        foreach (var group in StereoGroups.Where(g => !source.StereoGroups.Contains(g)).ToArray()) StereoGroups.Remove(group);
+        for (var i = 0; i < source.StereoGroups.Count; i++)
+        {
+            var group = source.StereoGroups[i];
+            var index = StereoGroups.IndexOf(group);
+            if (index < 0) StereoGroups.Insert(i, group);
+            else if (index != i) StereoGroups.Move(index, i);
         }
     }
-    public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
+
+    public AppSettings Clone() =>
+        JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
+
     public static readonly string[] Modes = ["realtime", "normal", "buffered", "custom"];
     public static readonly string[] SampleRates = ["44100", "48000"];
-    public static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, WriteIndented = true, PropertyNameCaseInsensitive = true, IgnoreReadOnlyProperties = true };
+
+    public static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+        IgnoreReadOnlyProperties = true
+    };
 }
+
 public static class SettingsMerge
 {
     // Three-way, field-level merge: untouched draft fields keep the newest live value.
@@ -149,7 +303,12 @@ public static class SettingsMerge
         var latest = JsonSerializer.SerializeToNode(current, AppSettings.JsonOptions)!;
         return Patch(original, edited, latest)!.Deserialize<AppSettings>(AppSettings.JsonOptions)!;
     }
-    public static bool Equal(AppSettings left, AppSettings right) => JsonNode.DeepEquals(JsonSerializer.SerializeToNode(left, AppSettings.JsonOptions), JsonSerializer.SerializeToNode(right, AppSettings.JsonOptions));
+
+    public static bool Equal(AppSettings left, AppSettings right) =>
+        JsonNode.DeepEquals(
+            JsonSerializer.SerializeToNode(left, AppSettings.JsonOptions),
+            JsonSerializer.SerializeToNode(right, AppSettings.JsonOptions));
+
     private static JsonNode? Patch(JsonNode? original, JsonNode? edited, JsonNode? latest)
     {
         if (JsonNode.DeepEquals(original, edited)) return latest?.DeepClone();
@@ -159,7 +318,11 @@ public static class SettingsMerge
             foreach (var key in old.Select(p => p.Key).Union(edit.Select(p => p.Key)))
             {
                 if (JsonNode.DeepEquals(old[key], edit[key])) continue;
-                if (!edit.ContainsKey(key)) { result.Remove(key); continue; }
+                if (!edit.ContainsKey(key))
+                {
+                    result.Remove(key);
+                    continue;
+                }
                 result[key] = Patch(old[key], edit[key], result[key]);
             }
             return result;

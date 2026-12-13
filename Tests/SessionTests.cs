@@ -102,7 +102,7 @@ public sealed class SessionTests
         var settings = Settings(); settings.StandbyEnabled = true; settings.StandbySilenceSeconds = 5;
         await controller.StartAsync(Pod(), settings); await Until(() => controller.Snapshot.State == PlaybackState.Streaming);
         process.Emit("capture_metrics", metrics: new { last_audio_qpc_ns = 1, capture_to_send_p95_ms = (double?)null, underrun_packets = 2 });
-        await Until(() => controller.Snapshot.State == PlaybackState.Standby); Assert.Equal(1, factory.OpenCount); Assert.Null(controller.Snapshot.Metrics!.CaptureToSendP95);
+        await Until(() => controller.Snapshot.State == PlaybackState.Standby); Assert.Equal(1, factory.OpenCount); Assert.Null(controller.Snapshot.Metrics!.CaptureToSendP95); Assert.True(controller.Snapshot.Metrics!.SilenceSeconds >= 5);
     }
     [Fact]
     public async Task IncompleteStereoGroupNeverStartsEngine()
@@ -355,6 +355,29 @@ public sealed class SessionTests
         Assert.Equal("fixed", controller.Snapshot.CaptureEndpointId);
         Assert.Equal("fixed", audio.MutedId);
         Assert.Equal("fixed", process.Commands.Single(c => c.Command == "start").Parameters.Text("capture_endpoint"));
+    }
+
+    [Fact]
+    public async Task SpeakerBusyFaultStopsWithoutReconnectingAndForceTakeoverIsForwarded()
+    {
+        var busyProcess = new FakeConnection(false);
+        var takeoverProcess = new FakeConnection();
+        var factory = new FakeFactory(busyProcess, takeoverProcess);
+        await using var controller = new SessionController(factory, new FakeAudio(), timing: Fast);
+        var settings = Settings();
+        settings.ForceReconnect = true;
+        settings.AvoidBusySpeaker = true;
+        await controller.StartAsync(Pod(), settings);
+        await busyProcess.Started.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        Assert.False(busyProcess.Commands.Single(c => c.Command == "start").Parameters.GetProperty("force_takeover").GetBoolean());
+        busyProcess.EmitData(new { @event = "error", code = "speaker_busy", host = "127.0.0.1", channel = "setup", message = "busy", retryable = false });
+        await Until(() => busyProcess.Disposed && controller.Snapshot.State == PlaybackState.Error);
+        Assert.Equal(1, factory.OpenCount);
+        Assert.Equal("speaker_busy", controller.Snapshot.Diagnostics!.LastFault!.Code);
+
+        await controller.StartAsync(Pod(), settings, forceTakeover: true);
+        await Until(() => controller.Snapshot.State == PlaybackState.Streaming);
+        Assert.True(takeoverProcess.Commands.Single(c => c.Command == "start").Parameters.GetProperty("force_takeover").GetBoolean());
     }
 
     private sealed class FakeFactory(params FakeConnection[] processes) : IEngineFactory

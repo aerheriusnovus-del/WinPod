@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 namespace WinPod.Core;
 
 public sealed record Receiver(string Id, string Name, string Address, int Port = 7000)
 {
+    public const long ReceiverSessionActiveFlag = 1L << 17;
     public string DeviceId { get; init; } = "";
     public string Model { get; init; } = "";
     public string StereoId { get; init; } = "";
@@ -10,14 +12,23 @@ public sealed record Receiver(string Id, string Name, string Address, int Port =
     public bool IsLeader { get; init; }
     public bool IsManual { get; init; }
     public bool Online { get; init; } = true;
+    public long StatusFlags { get; init; }
     public Receiver[] Members { get; init; } = [];
     public byte[] Codecs { get; init; } = [];
-    public bool IsGroup => Members.Length > 0 || Id.StartsWith("stereo:", StringComparison.Ordinal);
+    public bool IsGroup => Members.Length > 0 || Id.StartsWith("stereo:", StringComparison.Ordinal) || Id.StartsWith("pair:", StringComparison.Ordinal);
+    public bool IsBusy => IsGroup ? Members.Any(m => m.IsBusy) : (StatusFlags & ReceiverSessionActiveFlag) != 0;
     public bool Complete => !IsGroup || Members.Length == 2;
     public string Detail => IsGroup ? L.Format("HomePod stereo · {0}/2", Members.Length) : Model.Length > 0 ? Model : L.Get("AirFlash receiver");
     [JsonIgnore] public IEnumerable<Receiver> Peers => IsGroup ? Members : [this];
     public string TransportKey => string.Join(";", Peers.Select(p => $"{p.Address}:{p.Port}:{p.IsLeader}"));
     public static string PhysicalKey(string identity, string address) => string.IsNullOrWhiteSpace(identity) ? address : identity.Replace(":", "", StringComparison.Ordinal).ToLowerInvariant();
+    internal static long ParseFlags(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return 0;
+        var text = raw.AsSpan().Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) text = text[2..];
+        return long.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+    }
 }
 public sealed record ServiceRecord(string Instance, string ServiceType, string Address, int Port, IReadOnlyDictionary<string, string> Txt);
 public static class ReceiverAggregator
@@ -41,6 +52,7 @@ public static class ReceiverAggregator
                 StereoId = txt.GetValueOrDefault("tsid", ""),
                 GroupName = txt.GetValueOrDefault("gpn", ""),
                 IsLeader = txt.GetValueOrDefault("igl") == "1",
+                StatusFlags = Receiver.ParseFlags(servicesByPriority.Select(s => s.Txt.GetValueOrDefault("flags")).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))),
                 Codecs = codecText.Split(',').Select(x => byte.TryParse(x, out var value) ? (byte?)value : null).OfType<byte>().ToArray()
             };
         }).ToArray();

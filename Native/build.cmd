@@ -9,7 +9,7 @@ if not defined VCToolsInstallDir (
 )
 if not exist "%~dp0obj" mkdir "%~dp0obj"
 pushd "%~dp0obj"
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX "..\audio_policy.cpp" "..\equalizer.cpp" /link /OUT:"..\WinPod.Audio.dll" ole32.lib runtimeobject.lib uuid.lib mmdevapi.lib
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX "..\audio_policy.cpp" "..\equalizer.cpp" /link /OPT:REF /OPT:ICF /OUT:"..\WinPod.Audio.dll" ole32.lib runtimeobject.lib uuid.lib mmdevapi.lib avrt.lib
 set buildresult=%ERRORLEVEL%
 popd
 exit /b %buildresult%

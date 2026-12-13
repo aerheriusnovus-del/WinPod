@@ -13,31 +13,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "winpod-engine"
-version = "0.1.0"
-dependencies = [
- "alac",
- "alac-encoder",
- "anyhow",
- "chacha20poly1305",
- "ed25519-dalek",
- "hkdf",
- "hound",
- "num-bigint",
- "plist",
- "rand",
- "rubato",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "uuid",
- "windows",
- "x25519-dalek",
- "zeroize",
-]
-
-[[package]]
 name = "alac"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -348,12 +323,6 @@ checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
 dependencies = [
  "digest",
 ]
-
-[[package]]
-name = "hound"
-version = "3.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
 
 [[package]]
 name = "indexmap"
@@ -1012,6 +981,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b66463ad2e0ea3bbf808b7f1d371311c80e115c0b71d60efc142cafbcfb057a6"
 dependencies = [
  "windows-link",
+]
+
+[[package]]
+name = "winpod-engine"
+version = "0.1.0"
+dependencies = [
+ "alac",
+ "alac-encoder",
+ "anyhow",
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hkdf",
+ "num-bigint",
+ "plist",
+ "rand",
+ "rubato",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "uuid",
+ "windows",
+ "x25519-dalek",
+ "zeroize",
 ]
 
 [[package]]

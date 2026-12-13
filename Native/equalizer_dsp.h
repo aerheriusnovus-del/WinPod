@@ -86,5 +86,128 @@ public:
         return limiter.process({left,right});
     }
 };
+
+// Bridges capture and render endpoints that run on slightly different audio clocks.
+// Linearly interpolates near the target fill and crossfades on rare large trims.
+class DriftBuffer {
+    static constexpr unsigned capacity = 4096;
+    static constexpr unsigned target = 960;
+    static constexpr unsigned trim_threshold = 2880;
+    static constexpr unsigned fade_frames = 64;
+    static constexpr unsigned prime_threshold = 960;
+    std::array<Stereo, capacity> ring{};
+    unsigned head = 0;
+    unsigned count = 0;
+    double read_pos = 0.0;
+    bool primed_ = false;
+    bool in_underrun = false;
+    Stereo last_out{};
+    unsigned fade_in = 32;
+    unsigned long long overflow_drops_ = 0;
+    unsigned long long emergency_trims_ = 0;
+    unsigned long long underruns_ = 0;
+    double last_ratio_ = 1.0;
+
+    const Stereo& at(unsigned offset) const {
+        unsigned tail = (head + capacity - count) % capacity;
+        return ring[(tail + offset) % capacity];
+    }
+    void set_at(unsigned offset, Stereo value) {
+        unsigned tail = (head + capacity - count) % capacity;
+        ring[(tail + offset) % capacity] = value;
+    }
+    void pop_front(unsigned n) {
+        n = std::min(n, count);
+        count -= n;
+    }
+    void trim_excess() {
+        if (count <= trim_threshold) return;
+        unsigned drop = count - target;
+        if (drop > 0 && count >= drop + fade_frames) {
+            for (unsigned i = 0; i < fade_frames; ++i) {
+                double t = static_cast<double>(i + 1) / static_cast<double>(fade_frames + 1);
+                Stereo a = at(i);
+                Stereo b = at(drop + i);
+                set_at(drop + i, { a.left * (1.0 - t) + b.left * t, a.right * (1.0 - t) + b.right * t });
+            }
+        }
+        pop_front(drop);
+        read_pos = 0.0;
+        ++emergency_trims_;
+    }
+
+public:
+    void push(Stereo frame) {
+        if (count >= capacity) {
+            pop_front(1);
+            read_pos = 0.0;
+            ++overflow_drops_;
+        }
+        ring[head] = frame;
+        head = (head + 1) % capacity;
+        ++count;
+        if (count >= prime_threshold) {
+            primed_ = true;
+        }
+    }
+
+    void pull(float* dst, unsigned frames) {
+        if (!dst || frames == 0) return;
+        if (!primed_) {
+            std::fill_n(dst, static_cast<size_t>(frames) * 2, 0.0f);
+            return;
+        }
+        trim_excess();
+        double buffered = static_cast<double>(count) - read_pos;
+        double err = buffered - static_cast<double>(target);
+        double ratio = std::clamp(1.0 + err / 24000.0, 0.9985, 1.0015);
+        last_ratio_ = ratio;
+
+        for (unsigned i = 0; i < frames; ++i) {
+            if (count == 0) {
+                if (!in_underrun) {
+                    in_underrun = true;
+                    ++underruns_;
+                }
+                fade_in = 0;
+                last_out.left *= 0.85;
+                last_out.right *= 0.85;
+                dst[2 * i] = static_cast<float>(last_out.left);
+                dst[2 * i + 1] = static_cast<float>(last_out.right);
+                continue;
+            }
+            in_underrun = false;
+            Stereo a = at(0);
+            Stereo b = count >= 2 ? at(1) : a;
+            Stereo s{
+                a.left + (b.left - a.left) * read_pos,
+                a.right + (b.right - a.right) * read_pos
+            };
+            if (fade_in < 32) {
+                ++fade_in;
+                double alpha = static_cast<double>(fade_in) / 32.0;
+                s.left = last_out.left + (s.left - last_out.left) * alpha;
+                s.right = last_out.right + (s.right - last_out.right) * alpha;
+            }
+            last_out = s;
+            dst[2 * i] = static_cast<float>(s.left);
+            dst[2 * i + 1] = static_cast<float>(s.right);
+
+            read_pos += ratio;
+            unsigned advance = static_cast<unsigned>(read_pos);
+            if (advance > 0) {
+                pop_front(advance);
+                read_pos = count == 0 ? 0.0 : read_pos - static_cast<double>(advance);
+            }
+        }
+    }
+
+    bool primed() const { return primed_; }
+    unsigned size() const { return count; }
+    unsigned long long overflow_drops() const { return overflow_drops_; }
+    unsigned long long emergency_trims() const { return emergency_trims_; }
+    unsigned long long underruns() const { return underruns_; }
+    double last_ratio() const { return last_ratio_; }
+};
 }
 

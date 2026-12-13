@@ -44,6 +44,31 @@ pub struct Proof {
     pub expected: Vec<u8>,
     pub key: Zeroizing<Vec<u8>>,
 }
+struct SrpConstants {
+    n: BigUint,
+    g: BigUint,
+    k: BigUint,
+    hn_xor_hg: Vec<u8>,
+}
+fn srp_constants() -> &'static SrpConstants {
+    static CONSTANTS: std::sync::OnceLock<SrpConstants> = std::sync::OnceLock::new();
+    CONSTANTS.get_or_init(|| {
+        let n = BigUint::parse_bytes(PRIME.as_bytes(), 16).unwrap();
+        let g = BigUint::from(5u8);
+        let n_bytes = n.to_bytes_be();
+        let g_bytes = g.to_bytes_be();
+        let k = int(&hash(&[&n_bytes, &pad(&g)]));
+        let hn = hash(&[&n_bytes]);
+        let hg = hash(&[&g_bytes]);
+        let hn_xor_hg = hn.iter().zip(&hg).map(|(a, b)| a ^ b).collect();
+        SrpConstants {
+            n,
+            g,
+            k,
+            hn_xor_hg,
+        }
+    })
+}
 /// HAP uses unpadded g in M1, but padded g in k and padded A/B in u.
 pub fn client_proof(private: &[u8], salt: &[u8], server: &[u8]) -> Result<Proof> {
     client_proof_pin(private, salt, server, "3939")
@@ -53,29 +78,26 @@ fn client_proof_pin(private: &[u8], salt: &[u8], server: &[u8], pin: &str) -> Re
         !salt.is_empty() && salt.len() <= 64 && !server.is_empty() && server.len() <= 384,
         "invalid SRP parameters"
     );
-    let n = BigUint::parse_bytes(PRIME.as_bytes(), 16).unwrap();
-    let g = BigUint::from(5u8);
+    let c = srp_constants();
+    let n = &c.n;
+    let g = &c.g;
     let b = int(server);
     ensure!(
-        &b % &n != BigUint::from(0u8),
+        &b % n != BigUint::from(0u8),
         "invalid SRP server public value"
     );
     let a = int(private);
-    let public = g.modpow(&a, &n);
+    let public = g.modpow(&a, n);
     let public_bytes = public.to_bytes_be();
-    let k = int(&hash(&[&n.to_bytes_be(), &pad(&g)]));
     let x = int(&hash(&[salt, &hash(&[b"Pair-Setup:", pin.as_bytes()])]));
     let u = int(&hash(&[&pad(&public), &pad(&b)]));
     ensure!(u != BigUint::from(0u8), "invalid scrambling parameter");
-    let kgx = (k * g.modpow(&x, &n)) % &n;
-    let base = (&b + &n - kgx) % &n;
-    let s = base.modpow(&(a + u * x), &n);
+    let kgx = (&c.k * g.modpow(&x, n)) % n;
+    let base = (&b + n - kgx) % n;
+    let s = base.modpow(&(a + u * x), n);
     let key = Zeroizing::new(hash(&[&s.to_bytes_be()]));
-    let hn = hash(&[&n.to_bytes_be()]);
-    let hg = hash(&[&g.to_bytes_be()]);
-    let xor: Vec<u8> = hn.iter().zip(&hg).map(|(a, b)| a ^ b).collect();
     let proof = hash(&[
-        &xor,
+        &c.hn_xor_hg,
         &hash(&[b"Pair-Setup"]),
         salt,
         &public_bytes,
@@ -102,7 +124,9 @@ fn srp_handshake_prompt(
         ("X-Apple-HKP", if transient { "4" } else { "3" }.into()),
         ("Content-Type", "application/octet-stream".into()),
     ];
-    conn.request("POST", "/pair-pin-start", &headers, &[])?;
+    if !transient {
+        conn.request("POST", "/pair-pin-start", &headers, &[])?;
+    }
     let m1 = if transient {
         tlv_encode(&[(0, &[0]), (6, &[1]), (0x13, &[0x10])])
     } else {

@@ -4,7 +4,9 @@ Engine/target/
 dist/
 backups/
 
+Native/obj/
 Native/WinPod.Audio.dll
+Native/verify_dsp.exe
 Engine/winpod-engine.exe
 .vs/
 *.user

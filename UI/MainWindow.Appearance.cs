@@ -3,11 +3,13 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
 using Windows.UI;
 using Windows.UI.ViewManagement;
 using WinRT.Interop;
@@ -16,12 +18,25 @@ namespace WinPod.UI;
 
 public sealed partial class MainWindow
 {
+    static readonly (string Hex, string Label)[] Swatches =
+    [
+        ("#0078D4", "经典蓝"),
+        ("#2B5B84", "靛海蓝"),
+        ("#2E8B74", "鼠尾草绿"),
+        ("#D96B27", "暖阳橙"),
+        ("#C84B76", "珊瑚粉"),
+        ("#723CAB", "优雅紫")
+    ];
+
     AppearancePreferences preferences = new();
     readonly AccentPalette lightPalette = new(), darkPalette = new();
     readonly ComboBox themeMenu = new(), accentMenu = new();
-    readonly Border accentSample = new() { Width = 22, Height = 22, CornerRadius = new(5) };
+    readonly Border accentSample = new() { Width = 22, Height = 22, CornerRadius = new(6) };
     readonly TextBlock accentValue = new() { VerticalAlignment = VerticalAlignment.Center };
-    Border? customColorRow;
+    readonly SolidColorBrush dividerBrush = new();
+    readonly List<(string Hex, Button Button, FontIcon Check)> swatchButtons = [];
+    Grid? customColorRow;
+    Rectangle? customColorDivider;
     bool updatingAppearance;
     string? lastTheme;
 
@@ -38,72 +53,152 @@ public sealed partial class MainWindow
         if (DesktopAcrylicController.IsSupported()) SystemBackdrop = new DesktopAcrylicBackdrop();
         else if (MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop();
 
-        host.Spacing = 6;
-        host.Children.Add(SectionTitle("外观"));
+        host.Spacing = 14;
+        host.Children.Add(SectionTitle("主题与色彩"));
+
         themeMenu.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
-        themeMenu.MinWidth = 116;
+        themeMenu.MinWidth = 128;
         AutomationProperties.SetName(themeMenu, "应用模式");
         AutomationProperties.SetAutomationId(themeMenu, "AppearanceMode");
-        host.Children.Add(PreferenceRow("\uE793", "应用模式", themeMenu));
+
         accentMenu.ItemsSource = new[] { "Windows 主题色", "自定义" };
-        accentMenu.MinWidth = 116;
+        accentMenu.MinWidth = 128;
         AutomationProperties.SetName(accentMenu, "主题色来源");
         AutomationProperties.SetAutomationId(accentMenu, "AppearanceAccent");
-        host.Children.Add(PreferenceRow("\uE790", "主题色", accentMenu));
 
         var chip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
         chip.Children.Add(accentSample);
         chip.Children.Add(accentValue);
-        var pick = new Button { Content = chip, MinWidth = 116 };
+        var pick = new Button { Content = chip, MinWidth = 128, CornerRadius = new(7) };
         AutomationProperties.SetName(pick, "选择自定义主题色");
         AutomationProperties.SetAutomationId(pick, "PickAccent");
         pick.Click += async (_, _) => await ChooseAccent();
-        customColorRow = PreferenceRow("\uE2B1", "自定义颜色", pick);
-        host.Children.Add(customColorRow);
 
-        themeMenu.SelectionChanged += (_, _) => {
+        var groupStack = new StackPanel();
+        groupStack.Children.Add(PreferenceGroupRow("\uE793", "应用模式", "切换浅色、深色或跟随 Windows 外观。", themeMenu));
+        groupStack.Children.Add(GroupDivider());
+        groupStack.Children.Add(PreferenceGroupRow("\uE790", "主题色来源", "使用系统强调色或下方精选自定义色。", accentMenu));
+        customColorDivider = GroupDivider();
+        customColorRow = PreferenceGroupRow("\uE2B1", "自定义颜色", "打开调色盘自由选取任意强调色。", pick);
+        groupStack.Children.Add(customColorDivider);
+        groupStack.Children.Add(customColorRow);
+
+        host.Children.Add(new Border
+        {
+            Style = (Style)Root.Resources["GroupCard"],
+            Child = groupStack
+        });
+
+        host.Children.Add(SectionTitle("精选主题色"));
+        var swatchPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        foreach (var (hex, label) in Swatches)
+        {
+            var check = new FontIcon
+            {
+                Glyph = "\uE73E",
+                FontSize = 14,
+                Foreground = new SolidColorBrush(Colors.White),
+                Visibility = Visibility.Collapsed
+            };
+            var button = new Button
+            {
+                Width = 38,
+                Height = 38,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(19),
+                Background = new SolidColorBrush(ReadAccent(hex)),
+                BorderThickness = new Thickness(2),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
+                Content = check
+            };
+            ToolTipService.SetToolTip(button, label);
+            AutomationProperties.SetName(button, $"主题色：{label}");
+            string pickedHex = hex;
+            button.Click += (_, _) => CommitAppearance(preferences with { Accent = pickedHex, CustomAccent = true });
+            swatchPanel.Children.Add(button);
+            swatchButtons.Add((hex, button, check));
+        }
+
+        var swatchRow = new StackPanel { Spacing = 10 };
+        swatchRow.Children.Add(new TextBlock
+        {
+            Text = "点击色块即可一键启用对应的自定义主题色。",
+            Style = (Style)Root.Resources["Subtle"]
+        });
+        swatchRow.Children.Add(swatchPanel);
+        host.Children.Add(new Border
+        {
+            Style = (Style)Root.Resources["Card"],
+            Child = swatchRow
+        });
+
+        themeMenu.SelectionChanged += (_, _) =>
+        {
             if (!updatingAppearance && themeMenu.SelectedIndex >= 0)
+            {
                 CommitAppearance(preferences with { Mode = themeMenu.SelectedIndex switch { 1 => "light", 2 => "dark", _ => "system" } });
+            }
         };
-        accentMenu.SelectionChanged += (_, _) => {
+        accentMenu.SelectionChanged += (_, _) =>
+        {
             if (!updatingAppearance && accentMenu.SelectedIndex >= 0)
+            {
                 CommitAppearance(preferences with { CustomAccent = accentMenu.SelectedIndex == 1 });
+            }
         };
 
         uiSettings.ColorValuesChanged += SystemColorsChanged;
-        Closed += (_, _) => {
-            uiSettings.ColorValuesChanged -= SystemColorsChanged;
-        };
+        Closed += (_, _) => uiSettings.ColorValuesChanged -= SystemColorsChanged;
         ApplyAppearance();
     }
 
-    static TextBlock SectionTitle(string text) => new() {
-        Text = text, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-        Margin = new(0, 6, 0, 5)
+    TextBlock SectionTitle(string text) => new()
+    {
+        Text = text,
+        Style = (Style)Root.Resources["SectionLabel"],
+        Margin = new(4, 4, 0, -4)
     };
 
-    Border PreferenceRow(string glyph, string label, FrameworkElement control)
+    Rectangle GroupDivider() => new()
     {
-        var row = new Grid { ColumnSpacing = 14 };
+        Height = 1,
+        Margin = new(18, 0, 18, 0),
+        Fill = dividerBrush
+    };
+
+    Grid PreferenceGroupRow(string glyph, string label, string subtitle, FrameworkElement control)
+    {
+        var badge = new Border
+        {
+            Style = (Style)Root.Resources["IconBadge"],
+            Child = new FontIcon { Glyph = glyph, FontSize = 17, IsTextScaleFactorEnabled = false }
+        };
+        var labels = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        labels.Children.Add(new TextBlock { Text = label, Style = (Style)Root.Resources["CardHeading"] });
+        labels.Children.Add(new TextBlock { Text = subtitle, Style = (Style)Root.Resources["Subtle"] });
+        Grid.SetColumn(labels, 1);
+
+        control.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(control, 2);
+
+        var row = new Grid { ColumnSpacing = 14, Padding = new Thickness(18, 14, 18, 14) };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        row.Children.Add(new FontIcon { Glyph = glyph, FontSize = 19, Width = 22, VerticalAlignment = VerticalAlignment.Center });
-        var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(text, 1);
-        row.Children.Add(text);
-        control.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(control, 2);
+        row.Children.Add(badge);
+        row.Children.Add(labels);
         row.Children.Add(control);
-        return new Border { Style = (Style)Root.Resources["Card"], Child = row, MinHeight = 62 };
+        return row;
     }
 
     void SystemColorsChanged(UISettings sender, object args) => RefreshSystemAppearance();
+
     int appearanceQueued;
     void RefreshSystemAppearance()
     {
         if (System.Threading.Interlocked.Exchange(ref appearanceQueued, 1) != 0) return;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => {
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
             System.Threading.Interlocked.Exchange(ref appearanceQueued, 0);
             if (!closed) ApplyAppearance();
         });
@@ -111,12 +206,15 @@ public sealed partial class MainWindow
 
     void ApplyAppearance()
     {
-        bool dark = preferences.Mode switch {
-            "light" => false, "dark" => true,
+        bool dark = preferences.Mode switch
+        {
+            "light" => false,
+            "dark" => true,
             _ => uiSettings.GetColorValue(UIColorType.Foreground).G > 128
         };
         var selected = ReadAccent(preferences.Accent);
         Color? custom = preferences.CustomAccent ? selected : null;
+        dividerBrush.Color = dark ? Color.FromArgb(22, 255, 255, 255) : Color.FromArgb(18, 0, 0, 0);
         lightPalette.Update(false, custom, uiSettings);
         darkPalette.Update(true, custom, uiSettings);
         var theme = dark ? ElementTheme.Dark : ElementTheme.Light;
@@ -124,23 +222,54 @@ public sealed partial class MainWindow
         var contrast = new ContrastInfo { Size = (uint)Marshal.SizeOf<ContrastInfo>() };
         bool highContrast = SystemParametersInfo(0x42, contrast.Size, ref contrast, 0) && (contrast.Flags & 1) != 0;
         if (SystemBackdrop == null || highContrast)
-            Root.Background = new SolidColorBrush(highContrast ? uiSettings.GetColorValue(UIColorType.Background) :
-                dark ? Color.FromArgb(255, 32, 32, 34) : Color.FromArgb(255, 245, 245, 247));
-        else Root.Background = null;
+        {
+            Root.Background = new SolidColorBrush(highContrast
+                ? uiSettings.GetColorValue(UIColorType.Background)
+                : dark ? Color.FromArgb(255, 32, 32, 34) : Color.FromArgb(255, 245, 245, 247));
+        }
+        else
+        {
+            Root.Background = null;
+        }
         string effective = highContrast ? "contrast" : dark ? "dark" : "light";
-        if (lastTheme != effective) {
+        if (lastTheme != effective)
+        {
             int immersive = dark && !highContrast ? 1 : 0;
             DwmSetWindowAttribute(WindowNative.GetWindowHandle(this), 20, ref immersive, sizeof(int));
+            if (AppWindowTitleBar.IsCustomizationSupported())
+            {
+                var tb = AppWindow.TitleBar;
+                tb.ButtonBackgroundColor = Colors.Transparent;
+                tb.ButtonInactiveBackgroundColor = Colors.Transparent;
+                tb.ButtonForegroundColor = dark ? Color.FromArgb(255, 240, 240, 240) : Color.FromArgb(255, 32, 32, 32);
+                tb.ButtonInactiveForegroundColor = dark ? Color.FromArgb(255, 145, 145, 145) : Color.FromArgb(255, 115, 115, 115);
+                tb.ButtonHoverForegroundColor = dark ? Colors.White : Colors.Black;
+                tb.ButtonHoverBackgroundColor = dark ? Color.FromArgb(26, 255, 255, 255) : Color.FromArgb(20, 0, 0, 0);
+                tb.ButtonPressedBackgroundColor = dark ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(32, 0, 0, 0);
+            }
             lastTheme = effective;
         }
         updatingAppearance = true;
-        try {
+        try
+        {
             themeMenu.SelectedIndex = preferences.Mode switch { "dark" => 2, "light" => 1, _ => 0 };
             accentMenu.SelectedIndex = preferences.CustomAccent ? 1 : 0;
-            if (customColorRow != null) customColorRow.Visibility = preferences.CustomAccent ? Visibility.Visible : Visibility.Collapsed;
+            var customVisibility = preferences.CustomAccent ? Visibility.Visible : Visibility.Collapsed;
+            if (customColorRow != null) customColorRow.Visibility = customVisibility;
+            if (customColorDivider != null) customColorDivider.Visibility = customVisibility;
             accentSample.Background = new SolidColorBrush(selected);
             accentValue.Text = ColorHex(selected);
-        } finally { updatingAppearance = false; }
+            foreach (var (hex, button, check) in swatchButtons)
+            {
+                bool active = preferences.CustomAccent && string.Equals(hex, ColorHex(selected), StringComparison.OrdinalIgnoreCase);
+                check.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+                button.BorderBrush = new SolidColorBrush(active ? (dark ? Colors.White : Colors.Black) : Color.FromArgb(40, 128, 128, 128));
+            }
+        }
+        finally
+        {
+            updatingAppearance = false;
+        }
     }
 
     [DllImport("dwmapi.dll")]
@@ -148,38 +277,66 @@ public sealed partial class MainWindow
 
     [StructLayout(LayoutKind.Sequential)]
     struct ContrastInfo { public uint Size, Flags; public nint Scheme; }
+
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
     static extern bool SystemParametersInfo(uint action, uint size, ref ContrastInfo contrast, uint flags);
 
     static Color ReadAccent(string? hex)
     {
-        if (hex is { Length: 7 } && hex[0] == '#' && uint.TryParse(hex[1..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint value))
+        if (hex is { Length: 7 } && hex[0] == '#' &&
+            uint.TryParse(hex[1..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint value))
+        {
             return Color.FromArgb(255, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
+        }
         return Color.FromArgb(255, 0, 120, 212);
     }
+
     static string ColorHex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
     bool CommitAppearance(AppearancePreferences next)
     {
-        try { if (next != preferences) { next.Save(); preferences = next; RefreshSystemAppearance(); }
-            return true; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-            RefreshSystemAppearance(); ShowError("无法保存 WinPod 外观设置。"); return false;
+        try
+        {
+            if (next != preferences)
+            {
+                next.Save();
+                preferences = next;
+                RefreshSystemAppearance();
+            }
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            RefreshSystemAppearance();
+            ShowError("无法保存 WinPod 外观设置。");
+            return false;
         }
     }
 
     async Task ChooseAccent()
     {
-        var picker = new ColorPicker {
-            Color = ReadAccent(preferences.Accent), IsAlphaEnabled = false, IsHexInputVisible = true,
-            IsColorSliderVisible = true, IsColorChannelTextInputVisible = true
+        var picker = new ColorPicker
+        {
+            Color = ReadAccent(preferences.Accent),
+            IsAlphaEnabled = false,
+            IsHexInputVisible = true,
+            IsColorSliderVisible = true,
+            IsColorChannelTextInputVisible = true
         };
-        var dialog = new ContentDialog {
-            Title = "选择主题色", Content = picker, PrimaryButtonText = "应用", CloseButtonText = "取消",
-            DefaultButton = ContentDialogButton.Primary, XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme
+        var dialog = new ContentDialog
+        {
+            Title = "选择主题色",
+            Content = picker,
+            PrimaryButtonText = "应用",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.RequestedTheme
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
             CommitAppearance(preferences with { Accent = ColorHex(picker.Color), CustomAccent = true });
+        }
     }
 
     string DisplayName(Device? device)
@@ -188,7 +345,8 @@ public sealed partial class MainWindow
         return preferences.Devices.GetValueOrDefault(device.Id)?.Name is { Length: > 0 } name ? name : device.Name;
     }
 
-    string? DisplayFinish(Device? device) => device == null ? null : preferences.Devices.GetValueOrDefault(device.Id)?.Finish;
+    string? DisplayFinish(Device? device) =>
+        device == null ? null : preferences.Devices.GetValueOrDefault(device.Id)?.Finish;
 
     async Task<bool> EditDeviceAppearance(Device device)
     {
@@ -200,13 +358,17 @@ public sealed partial class MainWindow
 
         var finishes = new ComboBox { Header = "机身展示颜色", HorizontalAlignment = HorizontalAlignment.Stretch };
         int index = Array.FindIndex(product.Colors, c => c.Key == saved?.Finish);
-        if (product.Colors.Length > 0) {
+        if (product.Colors.Length > 0)
+        {
             finishes.ItemsSource = product.Colors.Select(c => c.Name).ToArray();
             finishes.SelectedIndex = Math.Max(index, 0);
             var image = new Image { Height = 104, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center };
-            void Preview() {
-                if (finishes.SelectedIndex >= 0 && product.ImageUri(product.Colors[finishes.SelectedIndex].Key) is {} uri)
+            void Preview()
+            {
+                if (finishes.SelectedIndex >= 0 && product.ImageUri(product.Colors[finishes.SelectedIndex].Key) is { } uri)
+                {
                     image.Source = new BitmapImage(uri) { DecodePixelHeight = 200 };
+                }
             }
             finishes.SelectionChanged += (_, _) => Preview();
             Preview();
@@ -214,9 +376,16 @@ public sealed partial class MainWindow
             form.Children.Add(image);
         }
 
-        var dialog = new ContentDialog {
-            Title = "编辑音箱外观", Content = form, PrimaryButtonText = "保存", SecondaryButtonText = "恢复默认",
-            CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary, XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme
+        var dialog = new ContentDialog
+        {
+            Title = "编辑音箱外观",
+            Content = form,
+            PrimaryButtonText = "保存",
+            SecondaryButtonText = "恢复默认",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.RequestedTheme
         };
         var result = await dialog.ShowAsync();
         if (result == ContentDialogResult.None) return false;
@@ -229,4 +398,3 @@ public sealed partial class MainWindow
         return CommitAppearance(preferences with { Devices = devices });
     }
 }
-

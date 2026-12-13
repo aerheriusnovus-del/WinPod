@@ -53,5 +53,75 @@ int main() {
         double delta=changing.process(v,0).left-reference.process(v,0).left;
         require(std::abs(delta)<.001,"Abrupt gain change on first updated frame");
     }
+
+    {
+        winpod::DriftBuffer buf;
+        std::array<float, 960> out{};
+        for (int i = 0; i < 960; ++i) {
+            double v = 0.5 * sine(i, 1000);
+            buf.push({v, -v});
+        }
+        int produced = 960;
+        double maxErr = 0.0;
+        for (int step = 0; step < 100; ++step) {
+            buf.pull(out.data(), 480);
+            int base = produced - 960;
+            for (int k = 0; k < 480; ++k) {
+                double expected = 0.5 * sine(base + k, 1000);
+                maxErr = std::max(maxErr, std::abs(out[2 * k] - expected));
+            }
+            for (int k = 0; k < 480; ++k) {
+                double v = 0.5 * sine(produced++, 1000);
+                buf.push({v, -v});
+            }
+        }
+        require(buf.overflow_drops() == 0 && buf.emergency_trims() == 0 && buf.underruns() == 0,
+            "Nominal DriftBuffer dropped or underran");
+        require(maxErr < 0.02, "Nominal DriftBuffer waveform error too large");
+        std::printf("DriftBuffer nominal 1:1 maxErr %.5f, fill %u\n", maxErr, buf.size());
+    }
+
+    for (int sign : {1, -1}) {
+        winpod::DriftBuffer buf;
+        std::array<float, 960> out{};
+        double rate = 1.0 + sign * 0.0001; // +/-100 ppm clock drift over 5 simulated minutes
+        for (int i = 0; i < 960; ++i) {
+            double v = 0.4 * sine(i, 440);
+            buf.push({v, v});
+        }
+        double acc = 0.0;
+        long long idx = 960;
+        unsigned prePullFill = 0;
+        for (int step = 0; step < 30000; ++step) {
+            acc += 480.0 * rate;
+            int nPush = static_cast<int>(acc);
+            acc -= nPush;
+            for (int k = 0; k < nPush; ++k) {
+                double v = 0.4 * sine(static_cast<int>(idx % 48000), 440);
+                buf.push({v, v});
+                ++idx;
+            }
+            prePullFill = buf.size();
+            buf.pull(out.data(), 480);
+        }
+        std::printf("DriftBuffer %+d ppm after 5 min: pre-pull %u, post-pull %u, ratio %.6f\n",
+            sign * 100, prePullFill, buf.size(), buf.last_ratio());
+        require(buf.overflow_drops() == 0 && buf.emergency_trims() == 0 && buf.underruns() == 0,
+            "Clock drift simulation suffered drops or underruns");
+        require(prePullFill >= 760 && prePullFill <= 1160 && buf.size() >= 280,
+            "Clock drift buffer failed to stabilize near target");
+    }
+
+    {
+        winpod::DriftBuffer buf;
+        std::array<float, 960> out{};
+        for (int i = 0; i < 3000; ++i) {
+            buf.push({0.25, 0.25});
+        }
+        buf.pull(out.data(), 480);
+        require(buf.emergency_trims() == 1, "Expected one smooth emergency trim");
+        require(buf.size() >= 470 && buf.size() <= 490, "Unexpected fill after emergency trim");
+        std::printf("DriftBuffer burst trim ok: fill %u, trims %llu\n", buf.size(), buf.emergency_trims());
+    }
 }
 

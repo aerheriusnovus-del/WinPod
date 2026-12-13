@@ -79,6 +79,8 @@ pub struct Connection {
     pending: Vec<u8>,
     encrypted_pending: Vec<u8>,
     poisoned: bool,
+    nonblocking: bool,
+    read_timeout: Option<Duration>,
     tx: Option<Cipher>,
     rx: Option<Cipher>,
     cseq: u32,
@@ -101,12 +103,32 @@ impl Connection {
             pending: Vec::new(),
             encrypted_pending: Vec::new(),
             poisoned: false,
+            nonblocking: true,
+            read_timeout: None,
             tx: None,
             rx: None,
             cseq: 0,
             cancel,
             timeout: Duration::from_secs(4),
         })
+    }
+    fn ensure_nonblocking(&mut self) -> Result<()> {
+        if !self.nonblocking {
+            self.socket.set_nonblocking(true)?;
+            self.nonblocking = true;
+        }
+        Ok(())
+    }
+    fn ensure_blocking_read(&mut self, slice: Duration) -> Result<()> {
+        if self.nonblocking {
+            self.socket.set_nonblocking(false)?;
+            self.nonblocking = false;
+        }
+        if self.read_timeout != Some(slice) {
+            self.socket.set_read_timeout(Some(slice))?;
+            self.read_timeout = Some(slice);
+        }
+        Ok(())
     }
     pub fn local_addr(&self) -> Result<SocketAddr> {
         Ok(self.socket.local_addr()?)
@@ -124,6 +146,7 @@ impl Connection {
         if self.poisoned {
             return Err(WireError::Poisoned.into());
         }
+        self.ensure_nonblocking()?;
         let encoded = if let Some(tx) = &mut self.tx {
             tx.records(bytes)?
         } else {
@@ -167,7 +190,9 @@ impl Connection {
             Err(e)
                 if matches!(
                     e.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
                 ) =>
             {
                 return Ok(false);
@@ -256,12 +281,15 @@ impl Connection {
             if let Some(message) = self.try_message()? {
                 return Ok(Some(message));
             }
-            if Instant::now() >= deadline {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
                 return Ok(None);
             }
-            if !self.receive_available()? {
-                std::thread::sleep(Duration::from_millis(2));
-            }
+            let slice = remaining
+                .min(Duration::from_millis(20))
+                .max(Duration::from_millis(1));
+            self.ensure_blocking_read(slice)?;
+            let _ = self.receive_available()?;
         }
     }
     pub fn read(&mut self) -> Result<Message> {

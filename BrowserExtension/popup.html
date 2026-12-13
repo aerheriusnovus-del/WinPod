@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>WinPod 音画同步伴侣</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --border: rgba(0, 0, 0, 0.08);
+      --text: #1c1e24;
+      --muted: #656a76;
+      --accent: #2fae94;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1d22;
+        --card: #262830;
+        --border: rgba(255, 255, 255, 0.1);
+        --text: #f0f2f6;
+        --muted: #a1a6b3;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 320px;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      font-size: 13px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .brand img { width: 22px; height: 22px; border-radius: 5px; }
+    .pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: rgba(128, 128, 128, 0.16);
+      color: var(--muted);
+    }
+    .pill.on { background: rgba(47, 174, 148, 0.18); color: var(--accent); font-weight: 600; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 6px 0;
+    }
+    .row:first-child { margin-top: 0; }
+    .row:last-child { margin-bottom: 0; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .delay-num { font-size: 20px; font-weight: 600; color: var(--accent); }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .btn-row { display: flex; gap: 6px; margin-top: 6px; }
+    button {
+      flex: 1;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    .diag {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .warn {
+      display: none;
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(245, 158, 11, 0.14);
+      color: #d97706;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <img src="icon128.png" alt="WinPod" />
+      <span>WinPod 同步</span>
+    </div>
+    <span id="statusPill" class="pill">读取中</span>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span class="muted" id="deviceLine">正在连接本机 WinPod…</span>
+    </div>
+    <div class="row">
+      <span>当前网页画面延迟</span>
+      <span id="effectiveDelay" class="delay-num">0 ms</span>
+    </div>
+    <div id="pageStatusLine" class="diag">正在检查当前页面播放器…</div>
+    <div id="drmWarn" class="warn">当前页面为加密版权流（DRM），浏览器禁止扩展截取画面帧，已自动保留原样播放。</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span>启用网页画面同步</span>
+      <input type="checkbox" id="enabledToggle" />
+    </div>
+    <div class="row">
+      <span>自动跟随 WinPod 连接状态</span>
+      <input type="checkbox" id="autoFollowToggle" />
+    </div>
+    <div class="row" id="siteRow" style="display:none">
+      <span id="siteLabel" class="muted">当前网站启用</span>
+      <input type="checkbox" id="siteToggle" />
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span id="sliderTitle">微调偏移</span>
+      <span id="sliderValue" class="muted">0 ms</span>
+    </div>
+    <input type="range" id="delaySlider" min="-300" max="500" step="5" value="0" />
+    <div class="btn-row">
+      <button id="minus10">-10 ms</button>
+      <button id="resetOffset">归零 / 预设</button>
+      <button id="plus10">+10 ms</button>
+    </div>
+    <div class="muted" style="margin-top: 8px;">快捷键：网页内按 Alt + [ / ] 实时微调 10 ms。</div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

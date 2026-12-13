@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.Json;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -5,6 +7,48 @@ using Windows.UI;
 using Windows.UI.ViewManagement;
 
 namespace WinPod.UI;
+
+internal sealed record DeviceAppearance(string? Name, string? Finish);
+
+internal sealed record AppearancePreferences
+{
+    public string Mode { get; init; } = "system";
+    public bool LiveMixer { get; init; }
+    public bool CustomAccent { get; init; }
+    public string Accent { get; init; } = "#0078D4";
+    public Dictionary<string, DeviceAppearance> Devices { get; init; } = new();
+    static string FilePath => Path.Combine(Wire.Profile, "appearance.json");
+
+    public static AppearancePreferences Load()
+    {
+        if (!File.Exists(FilePath)) return new();
+        try
+        {
+            var saved = JsonSerializer.Deserialize<AppearancePreferences>(File.ReadAllText(FilePath));
+            return saved is { Devices: not null } ? saved : new();
+        }
+        catch (JsonException)
+        {
+            File.Copy(FilePath, FilePath + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"));
+            return new();
+        }
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Wire.Profile);
+        string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(this));
+            File.Move(temporary, FilePath, true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+}
 
 // WinUI's default templates use control-specific keys for their different states.
 // Keeping the brushes alive updates controls already on screen, including their thumbs.
@@ -36,7 +80,8 @@ internal sealed class AccentPalette
 
     void RegisterStates(SolidColorBrush normal, SolidColorBrush over, SolidColorBrush down, string names)
     {
-        foreach (string name in names.Split(' ')) {
+        foreach (string name in names.Split(' '))
+        {
             Brushes[name] = normal;
             Brushes[name + "PointerOver"] = over;
             Brushes[name + "Pressed"] = down;
@@ -59,7 +104,8 @@ internal sealed class AccentPalette
 
     static double Brightness(Color color)
     {
-        static double Linear(byte value) {
+        static double Linear(byte value)
+        {
             double c = value / 255.0;
             return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
         }
@@ -70,7 +116,8 @@ internal sealed class AccentPalette
     {
         double background = Brightness(surface);
         Color target = background > .5 ? Colors.Black : Colors.White;
-        for (int i = 0; i <= 20; i++) {
+        for (int i = 0; i <= 20; i++)
+        {
             var candidate = Blend(color, target, i / 20.0);
             double value = Brightness(candidate);
             if ((Math.Max(value, background) + .05) / (Math.Min(value, background) + .05) >= minimum)
@@ -85,4 +132,3 @@ internal sealed class AccentPalette
         return Color.FromArgb(255, Channel(from.R, to.R), Channel(from.G, to.G), Channel(from.B, to.B));
     }
 }
-

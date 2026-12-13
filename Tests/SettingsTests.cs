@@ -11,7 +11,12 @@ public sealed class SettingsTests
         var source = new AppSettings
         {
             StartAtLogin = true, MuteWhileStreaming = false, AutoConnectOnDiscover = false,
-            ForceReconnect = false, MaxReconnectAttempts = 12, UiLanguage = "zh", Theme = "dark",
+            ForceReconnect = false, MaxReconnectAttempts = 12,
+            AvoidBusySpeaker = false, HotkeyToastEnabled = false, AutoGameLatency = true,
+            CalibratedOffsetMs = 215,
+            IdleDisconnectEnabled = true, IdleDisconnectMinutes = 25, IdleDisconnectScheduleOnly = false,
+            IdleDisconnectStart = "22:30", IdleDisconnectEnd = "06:45",
+            UiLanguage = "zh", Theme = "dark",
             StreamSampleRate = "48000",
             LatencyMode = "custom", CustomBufferMs = 650, StandbyEnabled = true,
             StandbySilenceSeconds = 22, CaptureMode = "endpoint", CaptureEndpoint = "b",
@@ -20,10 +25,12 @@ public sealed class SettingsTests
         };
         source.Options("a").Volume = 52; source.Options("a").Hidden = true;
         source.ManualReceivers.Add(new("a", "Speaker", "127.0.0.1", 7000));
+        source.StereoGroups.Add(new("pair:1", "Desk", "a", "b"));
         var target = new AppSettings(); var options = target.Options("a"); target.Options("removed");
         var manual = target.ManualReceivers;
+        var stereo = target.StereoGroups;
         target.CopyFrom(source);
-        Assert.Same(options, target.Options("a")); Assert.Same(manual, target.ManualReceivers);
+        Assert.Same(options, target.Options("a")); Assert.Same(manual, target.ManualReceivers); Assert.Same(stereo, target.StereoGroups);
         Assert.False(target.Receivers.ContainsKey("removed")); Assert.True(SettingsMerge.Equal(source, target));
         source.Options("a").Volume = 99; source.Extra.Clear();
         Assert.Equal(52, target.Options("a").Volume); Assert.True(target.Extra!.ContainsKey("future_option"));
@@ -200,6 +207,54 @@ public sealed class SettingsTests
             Assert.Equal("{\"schema_version\":99}", File.ReadAllText(path));
         }
         finally { Directory.Delete(directory, true); }
+    }
+    [Theory]
+    [InlineData("23:30", "23:00", "07:00", true)]
+    [InlineData("02:15", "23:00", "07:00", true)]
+    [InlineData("07:00", "23:00", "07:00", false)]
+    [InlineData("22:59", "23:00", "07:00", false)]
+    [InlineData("09:00", "09:00", "18:00", true)]
+    [InlineData("17:59", "09:00", "18:00", true)]
+    [InlineData("18:00", "09:00", "18:00", false)]
+    [InlineData("12:00", "08:00", "08:00", true)]
+    [InlineData("12:00", "bad", "08:00", false)]
+    public void IdleDisconnectScheduleHandlesDaytimeOvernightAndBounds(string nowText, string start, string end, bool expected)
+    {
+        Assert.True(AppSettings.TryParseClock(nowText, out var now));
+        Assert.Equal(expected, AppSettings.IsInTimeRange(now, start, end));
+    }
+    [Fact]
+    public void IdleDisconnectAndStereoGroupValidationRejectInvalidValues()
+    {
+        var s = new AppSettings();
+        Assert.Null(s.Validate());
+        s.IdleDisconnectMinutes = 0;
+        Assert.NotNull(s.Validate());
+        s.IdleDisconnectMinutes = 241;
+        Assert.NotNull(s.Validate());
+        s.IdleDisconnectMinutes = 30;
+        s.IdleDisconnectStart = "25:99";
+        Assert.NotNull(s.Validate());
+        s.IdleDisconnectStart = "23:00";
+        s.StereoGroups.Add(new("pair:dup", "Dup", "same", "same"));
+        Assert.NotNull(s.Validate());
+        s.StereoGroups.Clear();
+        s.StereoGroups.Add(new("pair:ok", "Desk", "pod1", "pod2"));
+        Assert.Null(s.Clone().Validate());
+    }
+    [Fact]
+    public void CalibratedOffsetValidationBounds()
+    {
+        var s = new AppSettings { CalibratedOffsetMs = 215 };
+        Assert.Null(s.Validate());
+        s.CalibratedOffsetMs = -1;
+        Assert.NotNull(s.Validate());
+        s.CalibratedOffsetMs = 2001;
+        Assert.NotNull(s.Validate());
+        s.CalibratedOffsetMs = 0;
+        Assert.Null(s.Validate());
+        s.CalibratedOffsetMs = null;
+        Assert.Null(s.Validate());
     }
     private static string NewDirectory() { var path = Path.Combine(Path.GetTempPath(), "airplay-tests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(path); return path; }
 }

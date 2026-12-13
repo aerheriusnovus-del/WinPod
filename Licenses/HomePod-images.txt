@@ -1,0 +1,21 @@
+HomePod product photography
+
+Product images © Apple Inc. HomePod, HomePod mini and AirPlay are trademarks of Apple Inc.
+WinPod stores resized copies locally to illustrate the selected device and finish.
+
+Source catalogue
+https://www.apple.com/shop/buy-homepod/homepod
+https://www.apple.com/shop/buy-homepod/homepod-mini
+
+Apple Store image origin
+https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/
+
+Image identifiers
+homepod-select-{white,spacegray}-201801
+homepod-mini-select-{white,spacegray,blue,yellow,orange}-202110
+homepod-mini-select-midnight-202407
+homepod-select-{white,midnight}-202610
+homepod-mini-select-{white,midnight,blue,pink,green}-202610_FV1
+
+Model reference
+https://appledb.dev/device-selection/HomePod.html

@@ -1,12 +1,16 @@
 # WinPod 安装指南（Windows 11 x64）
 
-首次使用需要安装下面两项依赖。已装好的电脑可以直接进行第 3 步。
+首次使用前请先确认系统环境。已经装好运行库的电脑可以直接运行 WinPod。
 
-1. 安装 Windows App Runtime 1.8 x64。下载并运行微软的 [1.8.12 x64 安装程序](https://aka.ms/windowsappsdk/1.8/1.8.260921001/windowsappruntimeinstall-x64.exe)，等待它完成。也可以在[微软归档页](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive)找到 Windows App SDK 1.8 → 1.8.12 → Installer (x64)。
-2. 安装 VB-CABLE。在 [VB-Audio 官网](https://vb-audio.com/Cable/) 的「VB-CABLE Virtual Audio Device」区域下载 Windows 驱动 ZIP。全部解压，在解压目录中右键适用于 x64 的安装程序，选择「以管理员身份运行」，点击 Install Driver。保存工作并按厂商说明重启电脑。在 Windows「设置 → 系统 → 声音 → 输出」中看到 CABLE Input 即表示播放端点已就绪。
-3. 在 [WinPod Releases](https://github.com/aerheriusnovus-del/WinPod/releases/latest) 的 Assets 中下载文件名带 win-x64 的 ZIP。右键「全部解压」，打开解压后的 WinPod 文件夹，双击 WinPod.exe。以后移动程序时请移动整个文件夹。
-4. 电脑与音箱接入可互访的局域网。在 WinPod「声音路由」中选择 CABLE Input 作为虚拟声卡，并选好断开后使用的扬声器或耳机。在「设备」页选中 HomePod，点击连接，按提示配对，再播放一段音乐。
+1. **安装 Windows App Runtime 1.8 x64**：下载并运行微软的 [1.8 x64 安装程序](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive)（Windows App SDK 1.8 → 1.8.12 或更高 1.8.x Installer x64）。
+2. **可选：安装虚拟声卡 VB-CABLE（推荐）**：
+   - **直接免装试听**：不装任何虚拟声卡也可直接连接 HomePod。WinPod 会自动通过系统当前物理输出做回环采集并静音电脑本地扬声器，断开连接时自动恢复本地音量与静音状态。
+   - **安装 1 套 [VB-CABLE Virtual Audio Device](https://vb-audio.com/Cable/)**：下载 Windows 驱动 ZIP 并解压，右键以管理员身份运行 x64 安装程序点击 `Install Driver` 并按提示重启。重启后只需这一套虚拟声卡（同时包含 `CABLE Input` 与 `CABLE In 16ch`）即可兼顾独立系统路由、电脑静音钥匙串音量控制以及逐程序十段均衡器（不再需要额外安装 Hi-Fi Cable）。
+3. **解压并运行 WinPod**：从 [WinPod Releases](https://github.com/aerheriusnovus-del/WinPod/releases/latest) 下载 `win-x64` 压缩包，右键「全部解压」后双击 `WinPod.exe`（移动位置时请整体移动文件夹）。
+4. **连接 HomePod**：确认电脑与 HomePod 在同一可互访的局域网，在「设备」页选好音箱（或组合两台组成立体声对）点击连接，按提示输入 PIN 即可播放。
 
-日常使用可按 Ctrl + Alt + H 连接或断开，按 Ctrl + Alt + W 呼出窗口。逐程序均衡器额外需要同一 VB-Audio 官网页面上的 Hi-Fi CABLE & ASIO Bridge；首次测试系统音频时只需普通 VB-CABLE。
+## 进阶用法与伴侣扩展
 
-如果软件提示缺少运行库，请核对安装的是 1.8 系列的 x64 版本。如果程序能打开但找不到虚拟声卡，请确认已解压驱动、使用管理员权限安装并重启。
+- **常用快捷键**：`Ctrl + Alt + H` 快速连接或断开（带右下角可选通知提示），`Ctrl + Alt + W` 呼出主窗口；可在「设置」页点击快捷键按钮自由改键或清除。
+- **浏览器网页音画同步**：解压缩目录内附带了 `BrowserExtension` 文件夹。如需观看 B 站、YouTube 等网页视频时消除无线传输延迟，可打开 Edge/Chrome 扩展页（`edge://extensions` / `chrome://extensions`）开启「开发人员模式」，点击「加载解压缩的扩展」并选中 `BrowserExtension` 文件夹（详见 [BrowserExtension/README.md](BrowserExtension/README.md)）。在 WinPod「设置 → 音画同步校准与浏览器扩展」里还能打开实测校准工具并一键定位扩展文件夹。
+- **排障提示**：若启动提示缺少运行库，请核对安装的是 **Windows App Runtime 1.8 系列的 x64** 版本；若在「声音路由」打开逐程序均衡提示缺少虚拟通道，请在 Windows「系统 → 声音 → 更多声音设置」中确认 `CABLE In 16ch` 未被禁用，或保持未连接状态为本地扬声器单独使用。

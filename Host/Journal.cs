@@ -1,4 +1,5 @@
 using WinPod.Core;
+
 namespace WinPod;
 
 internal sealed class Journal
@@ -9,8 +10,9 @@ internal sealed class Journal
     string? connection, warning;
     PlaybackState? previous;
     long? underruns, expired;
-    (string? Session,long Seq)? confirmed;
+    (string? Session, long Seq)? confirmed;
     DateTime sampled;
+
     public long Revision { get; private set; }
 
     public void Add(string kind, string summary, string details = "")
@@ -23,14 +25,19 @@ internal sealed class Journal
         preview.Insert(0, entry);
         Revision++;
     }
+
     public Entry[] Events() => events.Reverse().ToArray();
     public Entry[] Latest() => preview.ToArray();
     public Sample[] Samples() => samples.ToArray();
+
     public static string Label(PlaybackState state) => state switch
     {
-        PlaybackState.Streaming => "正在播放", PlaybackState.Connecting => "正在连接",
-        PlaybackState.Pairing => "正在配对", PlaybackState.Standby => "静音待机",
-        PlaybackState.Error => "连接遇到问题", _ => "未连接"
+        PlaybackState.Streaming => "正在播放",
+        PlaybackState.Connecting => "正在连接",
+        PlaybackState.Pairing => "正在配对",
+        PlaybackState.Standby => "静音待机",
+        PlaybackState.Error => "连接遇到问题",
+        _ => "未连接"
     };
 
     public void Observe(SessionSnapshot state)
@@ -53,16 +60,22 @@ internal sealed class Journal
             Add(notice == null ? "恢复" : "提醒", notice == null ? "传输提醒已解除" : "音箱反馈出现波动", notice?.Detail ?? "");
             warning = notice?.Detail;
         }
-        if(state.DeviceVolume is {Sequence:>0,Status:"confirmed",Actual:{} actual} volume && confirmed != (state.ConnectionId,volume.Sequence))
+        if (state.DeviceVolume is { Sequence: > 0, Status: "confirmed", Actual: { } actual } volume &&
+            confirmed != (state.ConnectionId, volume.Sequence))
         {
-            confirmed=(state.ConnectionId,volume.Sequence);
-            Add("音量",$"HomePod 已确认音量为 {actual}%","设备回读已收到。");
+            confirmed = (state.ConnectionId, volume.Sequence);
+            Add("音量", $"HomePod 已确认音量为 {actual}%", "设备回读已收到。");
         }
-        if (state.Metrics == null || !state.IsActive || (DateTime.Now - sampled).TotalMilliseconds < 950) return;
+        if (state.Metrics == null || !state.IsActive || (DateTime.Now - sampled).TotalMilliseconds < 950)
+        {
+            return;
+        }
         sampled = DateTime.Now;
         var members = state.Diagnostics?.Transport?.Members;
         var missed = state.Metrics.Underruns;
-        long? late = members?.Any(m => m.MediaRetry?.Expired != null) == true ? members.Sum(m => m.MediaRetry?.Expired ?? 0) : null;
+        long? late = members?.Any(m => m.MediaRetry?.Expired != null) == true
+            ? members.Sum(m => m.MediaRetry?.Expired ?? 0)
+            : null;
         if (missed > underruns) Add("提醒", $"本次采集缺少 {missed - underruns} 个音频包", "Windows 没有及时交付足够的采集数据。");
         if (late > expired) Add("提醒", $"有 {late - expired} 个待补发包已过播放期限", "发送端已丢弃过期数据。可对照卡顿标记检查。");
         underruns = missed;

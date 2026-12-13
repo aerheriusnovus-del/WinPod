@@ -33,4 +33,27 @@ public sealed class DiscoveryTests
         var service = new ServiceRecord("AABBCC@Cinema._raop._tcp.local", "_raop._tcp.local", "10.0.0.1", 7000, new Dictionary<string, string> { ["cn"] = "0,1,2,3" });
         var receiver = Assert.Single(ReceiverAggregator.Build([service])); Assert.Equal("Cinema", receiver.Name); Assert.Equal("AABBCC", receiver.DeviceId);
     }
+    [Theory]
+    [InlineData("0x80404", false)]
+    [InlineData("0x1a0404", true)]
+    [InlineData("20000", true)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void ParsesBusyStatusFlagFromTxt(string? flags, bool expectedBusy)
+    {
+        var txt = new Dictionary<string, string> { ["deviceid"] = "aa:bb" };
+        if (flags is not null) txt["flags"] = flags;
+        var receiver = Assert.Single(ReceiverAggregator.Build([new("Pod._airplay._tcp.local", "_airplay._tcp.local", "10.0.0.5", 7000, txt)]));
+        Assert.Equal(expectedBusy, receiver.IsBusy);
+    }
+    [Fact]
+    public void StereoPairReportsBusyIfEitherMemberIsBusy()
+    {
+        var left = new ServiceRecord("left._airplay._tcp.local", "_airplay._tcp.local", "10.0.0.1", 7000,
+            new Dictionary<string, string> { ["deviceid"] = "aa:bb", ["tsid"] = "pair1", ["gpn"] = "卧室", ["igl"] = "1", ["flags"] = "0x80404" });
+        var right = new ServiceRecord("right._airplay._tcp.local", "_airplay._tcp.local", "10.0.0.2", 7000,
+            new Dictionary<string, string> { ["deviceid"] = "cc:dd", ["tsid"] = "pair1", ["gpn"] = "卧室", ["igl"] = "0", ["flags"] = "0x1a0404" });
+        var pair = Assert.Single(ReceiverAggregator.Build([left, right]));
+        Assert.True(pair.IsBusy);
+    }
 }

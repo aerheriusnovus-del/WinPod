@@ -1,7 +1,7 @@
-//! Versioned JSONL qualification interface. stdout is exclusively structured IPC.
+//! Versioned JSONL IPC interface for WinPod audio streaming. stdout is exclusively structured IPC.
 use winpod_engine::{
     rtsp::Cancellation,
-    session::{ProbeOptions, probe_with_volume},
+    session::{StreamOptions, run_with_volume},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -40,7 +40,6 @@ struct Running {
     worker: Option<JoinHandle<()>>,
     gain: std::sync::Arc<std::sync::atomic::AtomicU32>,
     pending_pin: Option<std::sync::mpsc::Sender<String>>,
-    gain_limit: f64,
     volume: winpod_engine::volume::Control,
 }
 impl Drop for Running {
@@ -114,10 +113,10 @@ fn main() {
             "hello" => send(
                 &request.id,
                 &request.session_id,
-                json!({"event":"hello","engine_version":env!("CARGO_PKG_VERSION"),"mode":"native","qualification":"partial","live_loopback":true,"commands":["hello","start","probe","stop","set_gain","set_device_volume","pair","pair_pin"],"production_ready":false}),
+                json!({"event":"hello","engine_version":env!("CARGO_PKG_VERSION"),"mode":"native","live_loopback":true,"commands":["hello","start","stop","set_gain","set_device_volume","pair","pair_pin"]}),
             ),
-            "probe" | "start" => {
-                let options: ProbeOptions = match serde_json::from_value(request.params) {
+            "start" => {
+                let options: StreamOptions = match serde_json::from_value(request.params) {
                     Ok(o) => o,
                     Err(e) => {
                         send(
@@ -128,11 +127,7 @@ fn main() {
                         continue;
                     }
                 };
-                if let Err(e) = if request.command == "start" {
-                    options.validate_start()
-                } else {
-                    options.validate()
-                } {
+                if let Err(e) = options.validate() {
                     send(
                         &request.id,
                         &request.session_id,
@@ -151,10 +146,9 @@ fn main() {
                 let worker_gain = gain.clone();
                 let volume = winpod_engine::volume::Control::default();
                 let worker_volume = volume.clone();
-                let gain_limit = if request.command == "probe" { 0.1 } else { 1.0 };
                 let worker = thread::spawn(move || {
                     let emit = |e| send(&request.id, &request.session_id, e);
-                    if let Err(error) = probe_with_volume(options, worker_cancel, worker_gain, worker_volume, emit) {
+                    if let Err(error) = run_with_volume(options, worker_cancel, worker_gain, worker_volume, emit) {
                         emit(winpod_engine::transport::error_event(&error));
                     }
                 });
@@ -164,7 +158,6 @@ fn main() {
                     worker: Some(worker),
                     gain,
                     pending_pin: None,
-                    gain_limit,
                     volume,
                 });
             }
@@ -185,7 +178,7 @@ fn main() {
                         .params
                         .get("gain")
                         .and_then(Value::as_f64)
-                        .filter(|g| g.is_finite() && (0.0..=r.gain_limit).contains(g))
+                        .filter(|g| g.is_finite() && (0.0..=1.0).contains(g))
                     {
                         r.gain
                             .store((g as f32).to_bits(), std::sync::atomic::Ordering::Release);
@@ -294,7 +287,6 @@ fn main() {
                     worker: Some(worker),
                     gain: std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0)),
                     pending_pin: Some(tx),
-                    gain_limit: 0.0,
                     volume: winpod_engine::volume::Control::default(),
                 });
             }

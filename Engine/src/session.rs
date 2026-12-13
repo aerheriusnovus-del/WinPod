@@ -1,4 +1,4 @@
-//! AirPlay member orchestration, live loopback and finite quiet qualification.
+//! AirPlay member orchestration and live WASAPI loopback streaming.
 use crate::{
     auth,
     clock::{Clock, PtpMaster},
@@ -15,7 +15,6 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{
     net::{IpAddr, SocketAddr, UdpSocket},
-    path::PathBuf,
     sync::atomic::Ordering,
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -39,15 +38,10 @@ fn default_sample_rate() -> u32 {
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ProbeOptions {
+pub struct StreamOptions {
     pub peers: Vec<Peer>,
     #[serde(default)]
-    pub wav_path: PathBuf,
-    #[serde(default = "default_source")]
-    pub source: String,
-    #[serde(default)]
     pub capture_endpoint: Option<String>,
-    pub duration_ms: u32,
     pub latency_ms: u32,
     pub gain: f32,
     #[serde(default = "default_sample_rate")]
@@ -57,39 +51,16 @@ pub struct ProbeOptions {
     #[serde(default)]
     pub group_id: Option<String>,
     #[serde(default)]
-    pub handshake_only: bool,
-    #[serde(default)]
-    pub record_mic_path: Option<PathBuf>,
-}
-fn default_source() -> String {
-    "wav".into()
+    pub force_takeover: bool,
 }
 fn default_timing() -> String {
     "ptp".into()
 }
-impl ProbeOptions {
-    pub fn validate_start(&self) -> Result<()> {
-        ensure!(
-            self.source == "loopback" && self.duration_ms == 0,
-            "start requires unbounded loopback source"
-        );
-        ensure!(
-            self.gain.is_finite() && (0.0..=1.0).contains(&self.gain),
-            "gain must be 0..1"
-        );
-        let mut bounded = self.clone();
-        bounded.duration_ms = 5000;
-        bounded.gain = 0.1;
-        bounded.validate()
-    }
+impl StreamOptions {
     pub fn validate(&self) -> Result<()> {
         ensure!(
-            self.source == "wav" || self.source == "loopback",
-            "unknown audio source"
-        );
-        ensure!(
             !self.peers.is_empty() && self.peers.len() <= 2,
-            "probe supports one device or one stereo pair"
+            "stream supports one device or one stereo pair"
         );
         ensure!(
             self.peers.iter().all(|p| p.host.is_ipv4() && p.port > 0),
@@ -99,16 +70,12 @@ impl ProbeOptions {
             ensure!(self.peers[0].host != self.peers[1].host, "duplicate peer");
         }
         ensure!(
-            (1..=5000).contains(&self.duration_ms),
-            "probe duration must be 1..5000 ms"
-        );
-        ensure!(
             (0..=2000).contains(&self.latency_ms),
             "latency must be 0..2000 ms"
         );
         ensure!(
-            self.gain.is_finite() && (0.0..=0.1).contains(&self.gain),
-            "probe gain must be 0..0.1"
+            self.gain.is_finite() && (0.0..=1.0).contains(&self.gain),
+            "gain must be 0..1"
         );
         ensure!(
             self.timing == "ptp" || self.timing == "ntp",
@@ -188,6 +155,12 @@ impl Drop for NtpServer {
         }
     }
 }
+pub const RECEIVER_SESSION_ACTIVE_FLAG: u64 = 1u64 << 17;
+
+pub fn is_receiver_busy(flags: u64) -> bool {
+    (flags & RECEIVER_SESSION_ACTIVE_FLAG) != 0
+}
+
 struct Member {
     peer: Peer,
     conn: std::sync::Arc<std::sync::Mutex<Connection>>,
@@ -204,7 +177,7 @@ struct Member {
 impl Member {
     fn connect(
         peer: &Peer,
-        options: &ProbeOptions,
+        options: &StreamOptions,
         clock_id: Option<u64>,
         ntp_port: u16,
         initial_rtp: u32,
@@ -218,9 +191,23 @@ impl Member {
         emit(json!({"event":"phase","host":peer.host,"phase":"info"}));
         let info = conn.request("GET", "/info", &[], &[])?.plist()?;
         let capabilities = info.as_dictionary().context("info is not a dictionary")?;
+        let status_flags = capabilities
+            .get("statusFlags")
+            .and_then(Value::as_unsigned_integer)
+            .unwrap_or(0);
         emit(
-            json!({"event":"peer_info","host":peer.host,"model":capabilities.get("model").and_then(Value::as_string),"source_version":capabilities.get("sourceVersion").and_then(Value::as_string)}),
+            json!({"event":"peer_info","host":peer.host,"model":capabilities.get("model").and_then(Value::as_string),"source_version":capabilities.get("sourceVersion").and_then(Value::as_string),"status_flags":status_flags}),
         );
+        if !options.force_takeover && is_receiver_busy(status_flags) {
+            return Err(Fault::new(
+                peer.host,
+                "setup",
+                "speaker_busy",
+                false,
+                "Speaker is currently in use by another AirPlay sender",
+            )
+            .into());
+        }
         emit(json!({"event":"phase","host":peer.host,"phase":"authenticate"}));
         let device_id = capabilities
             .get("deviceID")
@@ -440,71 +427,44 @@ impl Drop for Member {
     }
 }
 
-fn load_quiet_wav(options: &ProbeOptions) -> Result<Vec<i16>> {
-    let rate = options.sample_rate;
-    let mut reader = hound::WavReader::open(&options.wav_path).context("open probe WAV")?;
-    let spec = reader.spec();
-    ensure!(
-        spec.channels == 2
-            && spec.sample_rate == rate
-            && spec.bits_per_sample == 16
-            && spec.sample_format == hound::SampleFormat::Int,
-        "probe WAV must be S16 stereo {rate} Hz"
-    );
-    ensure!(
-        u64::from(reader.len()) <= rate as u64 * 2 * 5,
-        "probe WAV exceeds five seconds"
-    );
-    let samples = reader
-        .samples::<i16>()
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    ensure!(
-        !samples.is_empty() && samples.iter().all(|s| (*s as i32).abs() <= 1639),
-        "probe WAV must have peak amplitude <= 0.05"
-    );
-    Ok(samples
-        .into_iter()
-        .map(|s| (s as f32 * options.gain).round() as i16)
-        .collect())
+struct LoopbackInit(Option<JoinHandle<Result<crate::live::Loopback>>>);
+impl LoopbackInit {
+    fn take_joined(&mut self) -> Result<crate::live::Loopback> {
+        self.0
+            .take()
+            .context("loopback worker missing")?
+            .join()
+            .map_err(|_| anyhow::anyhow!("loopback worker panicked"))?
+    }
+}
+impl Drop for LoopbackInit {
+    fn drop(&mut self) {
+        if let Some(handle) = self.0.take() {
+            let _ = handle.join();
+        }
+    }
 }
 
-pub fn probe(
-    options: ProbeOptions,
-    cancel: Cancellation,
-    gain: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    emit: impl Fn(Json),
-) -> Result<()> {
-    probe_with_volume(options, cancel, gain, crate::volume::Control::default(), emit)
-}
-
-pub fn probe_with_volume(
-    options: ProbeOptions,
+pub fn run_with_volume(
+    options: StreamOptions,
     cancel: Cancellation,
     gain: std::sync::Arc<std::sync::atomic::AtomicU32>,
     volume: crate::volume::Control,
     emit: impl Fn(Json),
 ) -> Result<()> {
-    if options.duration_ms == 0 {
-        options.validate_start()?;
-    } else {
-        options.validate()?;
-    }
-    let samples = if options.source == "wav" {
-        load_quiet_wav(&options)?
-    } else {
-        Vec::new()
-    };
+    options.validate()?;
     #[cfg(windows)]
-    let microphone = options
-        .record_mic_path
-        .clone()
-        .map(crate::wasapi::Microphone::start)
-        .transpose()?;
+    let _timer = crate::wasapi::TimerResolution::new();
     #[cfg(windows)]
     let _priority = crate::wasapi::Mmcss::new();
     let clock = Clock::new();
     let peers: Vec<_> = options.peers.iter().map(|p| p.host).collect();
-    let ntp = NtpServer::start(peers.clone(), clock.clone())?;
+    let ntp = if options.timing == "ntp" {
+        Some(NtpServer::start(peers.clone(), clock.clone())?)
+    } else {
+        None
+    };
+    let ntp_port = ntp.as_ref().map_or(0, |n| n.port);
     let ptp = if options.timing == "ptp" {
         Some(PtpMaster::start(peers, clock.clone())?)
     } else {
@@ -512,6 +472,11 @@ pub fn probe_with_volume(
     };
     let clock_id = ptp.as_ref().map(|p| p.clock_id);
     let initial_rtp = rand::random::<u32>();
+    let rate = options.sample_rate;
+    let endpoint = options.capture_endpoint.clone();
+    let mut loopback_init = LoopbackInit(Some(thread::spawn(move || {
+        crate::live::Loopback::start(endpoint, rate)
+    })));
     let mut members = Vec::new();
     for peer in &options.peers {
         cancel.check()?;
@@ -520,19 +485,13 @@ pub fn probe_with_volume(
                 peer,
                 &options,
                 clock_id,
-                ntp.port,
+                ntp_port,
                 initial_rtp,
                 cancel.clone(),
                 &emit,
             )
             .map_err(|e| Fault::from_error(peer.host, "setup", &e))?,
         );
-    }
-    if options.handshake_only {
-        emit(
-            json!({"event":"handshake_complete","members":members.len(),"audio_sent":false,"qualified":false}),
-        );
-        return Ok(());
     }
     for member in &mut members {
         cancel.check()?;
@@ -541,24 +500,13 @@ pub fn probe_with_volume(
             .with_context(|| format!("RECORD {}", member.peer.host))
             .map_err(|error| Fault::from_error(member.peer.host, "control", &error))?;
     }
-    let rate = options.sample_rate;
-    let live = if options.source == "loopback" {
-        Some(crate::live::Loopback::start(
-            options.capture_endpoint.clone(),
-            rate,
-        )?)
-    } else {
-        None
-    };
-    if let Some(source) = &live {
-        let until = Instant::now() + Duration::from_millis(200);
-        while !source.ready()? && Instant::now() < until {
-            cancel.check()?;
-            thread::sleep(Duration::from_millis(2));
-        }
+    let live = loopback_init.take_joined()?;
+    let until = Instant::now() + Duration::from_millis(25);
+    while !live.ready()? && Instant::now() < until {
+        cancel.check()?;
+        thread::sleep(Duration::from_millis(1));
     }
     let start = Instant::now();
-    let duration = Duration::from_millis(options.duration_ms as u64);
     let latency = options.latency_ms * rate / 1000;
     let mut schedule = MediaSchedule::new(start, rate);
     let mut packets = 0u64;
@@ -571,11 +519,11 @@ pub fn probe_with_volume(
     let mut last_marker = 0u64;
     let mut next_sync = start;
     emit(
-        json!({"event":"streaming","members":members.len(),"clock_id":clock_id,"first_send_unix_ns":clock.now_ns(),"first_send_qpc_ns":crate::wasapi::qpc_ns(),"requested_latency_ms":options.latency_ms,"sample_rate":rate,"measured_latency_ms":null,"qualified":false}),
+        json!({"event":"streaming","members":members.len(),"clock_id":clock_id,"first_send_unix_ns":clock.now_ns(),"first_send_qpc_ns":crate::wasapi::qpc_ns(),"requested_latency_ms":options.latency_ms,"sample_rate":rate,"measured_latency_ms":null}),
     );
     let mut pcm = vec![0; PCM_BYTES];
     let outcome = (|| -> Result<()> {
-        while (options.duration_ms == 0 || start.elapsed() < duration) && !cancel.is_cancelled() {
+        while !cancel.is_cancelled() {
             for event in volume_worker.events.try_iter() { emit(event); }
             for member in &members {
                 for notice in member.health.notices() {
@@ -594,14 +542,12 @@ pub fn probe_with_volume(
                 if !remaining.is_zero() { thread::sleep(remaining.min(Duration::from_millis(2))); }
                 continue;
             }
-            let skipped = schedule.recover(now, options.duration_ms == 0)?;
+            let skipped = schedule.recover(now, true)?;
             if skipped > 0 {
                 for member in &mut members {
                     member.media.packetizer.skip_packets(skipped);
                 }
-                if let Some(source) = &live {
-                    source.discard_stale();
-                }
+                live.discard_stale();
                 next_sync = now;
                 emit(
                     json!({"event":"warning","code":"sender_late_recovered","channel":"scheduler","host":null,"recovered":true,"skipped_packets":skipped,"message":"Sender discarded expired audio slots and recovered its timeline"}),
@@ -614,22 +560,14 @@ pub fn probe_with_volume(
                 }
                 next_sync = now + Duration::from_millis(100);
             }
-            if let Some(source) = &live {
-                let marker = source.packet_into(f32::from_bits(gain.load(Ordering::Relaxed)), &mut pcm)?;
-                if let Some(qpc) = marker {
-                    if qpc.saturating_sub(last_marker) > 200_000_000 {
-                        emit(
-                            json!({"event":"audio_onset","capture_qpc_ns":qpc,"send_qpc_ns":crate::wasapi::qpc_ns()}),
-                        );
-                    }
-                    last_marker = qpc;
+            let marker = live.packet_into(f32::from_bits(gain.load(Ordering::Relaxed)), &mut pcm)?;
+            if let Some(qpc) = marker {
+                if qpc.saturating_sub(last_marker) > 200_000_000 {
+                    emit(
+                        json!({"event":"audio_onset","capture_qpc_ns":qpc,"send_qpc_ns":crate::wasapi::qpc_ns()}),
+                    );
                 }
-            } else {
-                for (j, bytes) in pcm.chunks_exact_mut(2).enumerate() {
-                    let index = schedule.frames as usize * 2 + j;
-                    let sample = samples.get(index).copied().unwrap_or(0);
-                    bytes.copy_from_slice(&sample.to_be_bytes());
-                }
+                last_marker = qpc;
             }
             // Every member gets new media before any member services retransmissions.
             for member in &mut members {
@@ -648,18 +586,14 @@ pub fn probe_with_volume(
             packets += 1;
             // Diagnostics follow this slot's media instead of delaying its send.
             if now >= next_metrics {
-                if let Some(source) = &live {
-                    emit(json!({"event":"capture_metrics","metrics":source.metrics()}));
-                }
+                emit(json!({"event":"capture_metrics","metrics":live.metrics()}));
                 emit(transport_metrics(&members, &schedule));
                 next_metrics = now + Duration::from_secs(1);
             }
         }
         Ok(())
     })();
-    if let Some(source) = &live {
-        emit(json!({"event":"capture_metrics","metrics":source.metrics()}));
-    }
+    emit(json!({"event":"capture_metrics","metrics":live.metrics()}));
     for member in &members {
         for notice in member.health.notices() {
             emit(notice);
@@ -667,18 +601,11 @@ pub fn probe_with_volume(
     }
     emit(transport_metrics(&members, &schedule));
     emit(
-        json!({"event":"metrics","packets_per_member":packets,"frames":schedule.frames,"max_send_lateness_us":schedule.max_lateness_us,"retransmits":members.iter().map(|m|m.media.metrics.retransmits_sent).sum::<u64>(),"ptp_packets_received":ptp.as_ref().map(|p|p.received.load(Ordering::Relaxed)),"measured_latency_ms":null,"qualified":false}),
+        json!({"event":"metrics","packets_per_member":packets,"frames":schedule.frames,"max_send_lateness_us":schedule.max_lateness_us,"retransmits":members.iter().map(|m|m.media.metrics.retransmits_sent).sum::<u64>(),"ptp_packets_received":ptp.as_ref().map(|p|p.received.load(Ordering::Relaxed))}),
     );
     drop(volume_worker);
     for m in &mut members {
         m.close();
-    }
-    #[cfg(windows)]
-    if let Some(microphone) = microphone {
-        let recording = microphone.finish()?;
-        emit(
-            json!({"event":"microphone_recorded","path":recording.path,"sample_rate":recording.sample_rate,"frames":recording.frames}),
-        );
     }
     outcome?;
     emit(json!({"event":"stopped","cancelled":cancel.is_cancelled()}));
@@ -693,32 +620,28 @@ fn transport_metrics(members: &[Member], schedule: &MediaSchedule) -> Json {
 mod tests {
     use super::*;
     #[test]
-    fn unsafe_probe_rejected() {
-        let mut o = ProbeOptions {
+    fn invalid_stream_options_rejected() {
+        let mut o = StreamOptions {
             peers: vec![Peer {
                 host: "127.0.0.1".parse().unwrap(),
                 port: 7000,
                 codecs: Vec::new(),
             }],
-            wav_path: PathBuf::new(),
-            source: "wav".into(),
             capture_endpoint: None,
-            duration_ms: 5001,
-            latency_ms: 200,
-            gain: 0.1,
+            latency_ms: 2001,
+            gain: 0.5,
             sample_rate: 44100,
             timing: "ptp".into(),
             group_id: None,
-            handshake_only: false,
-            record_mic_path: None,
+            force_takeover: false,
         };
         assert!(o.validate().is_err());
-        o.duration_ms = 5000;
-        o.gain = 1.0;
+        o.latency_ms = 200;
+        o.gain = 1.5;
         assert!(o.validate().is_err());
         o.gain = f32::NAN;
         assert!(o.validate().is_err());
-        o.gain = 0.1;
+        o.gain = 1.0;
         assert!(o.validate().is_ok());
         o.latency_ms = 0;
         assert!(o.validate().is_ok());
@@ -726,5 +649,13 @@ mod tests {
         assert!(o.validate().is_ok());
         o.sample_rate = 96000;
         assert!(o.validate().is_err());
+    }
+
+    #[test]
+    fn receiver_busy_flag_bit17() {
+        assert!(!is_receiver_busy(0));
+        assert!(!is_receiver_busy(0x80404));
+        assert!(is_receiver_busy(1u64 << 17));
+        assert!(is_receiver_busy(0x1a0404));
     }
 }
