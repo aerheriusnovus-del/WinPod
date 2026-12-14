@@ -1,16 +1,44 @@
-# WinPod 安装指南（Windows 11 x64）
+# WinPod 安装与使用指南（Windows 11 x64）
 
-首次使用前请先确认系统环境。已经装好运行库的电脑可以直接运行 WinPod。
+## 1. 下载与运行（免安装便携版）
 
-1. **安装 Windows App Runtime 1.8 x64**：下载并运行微软的 [1.8 x64 安装程序](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive)（Windows App SDK 1.8 → 1.8.12 或更高 1.8.x Installer x64）。
-2. **可选：安装虚拟声卡 VB-CABLE（推荐）**：
-   - **直接免装试听**：不装任何虚拟声卡也可直接连接 HomePod。WinPod 会自动通过系统当前物理输出做回环采集并静音电脑本地扬声器，断开连接时自动恢复本地音量与静音状态。
-   - **安装 1 套 [VB-CABLE Virtual Audio Device](https://vb-audio.com/Cable/)**：下载 Windows 驱动 ZIP 并解压，右键以管理员身份运行 x64 安装程序点击 `Install Driver` 并按提示重启。重启后只需这一套虚拟声卡（同时包含 `CABLE Input` 与 `CABLE In 16ch`）即可兼顾独立系统路由、电脑静音钥匙串音量控制以及逐程序十段均衡器（不再需要额外安装 Hi-Fi Cable）。
-3. **解压并运行 WinPod**：从 [WinPod Releases](https://github.com/aerheriusnovus-del/WinPod/releases/latest) 下载 `win-x64` 压缩包，右键「全部解压」后双击 `WinPod.exe`（移动位置时请整体移动文件夹）。
-4. **连接 HomePod**：确认电脑与 HomePod 在同一可互访的局域网，在「设备」页选好音箱（或组合两台组成立体声对）点击连接，按提示输入 PIN 即可播放。
+从 [WinPod Releases](https://github.com/aerheriusnovus-del/WinPod/releases/latest) 页面下载 **`WinPod-0.2.0-win-x64.zip`**，右键「全部解压」到任意常用文件夹（以后需要移动位置时，请**整体复制整个文件夹**）。
 
-## 进阶用法与伴侣扩展
+- **`v0.2.0` 便携版已自包含 .NET 10 与 Windows App SDK 1.8 运行时**，常规 Windows 11 x64 电脑无需再单独安装额外运行库，解压后直接双击 **`WinPod.exe`** 即可启动。
+- *(仅当你是通过源码自行运行未加 `-Portable` 参数构建的精简开发版时，才需要预先安装微软 [Windows App Runtime 1.8 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive)。)*
 
-- **常用快捷键**：`Ctrl + Alt + H` 快速连接或断开（带右下角可选通知提示），`Ctrl + Alt + W` 呼出主窗口；可在「设置」页点击快捷键按钮自由改键或清除。
-- **浏览器网页音画同步**：解压缩目录内附带了 `BrowserExtension` 文件夹。如需观看 B 站、YouTube 等网页视频时消除无线传输延迟，可打开 Edge/Chrome 扩展页（`edge://extensions` / `chrome://extensions`）开启「开发人员模式」，点击「加载解压缩的扩展」并选中 `BrowserExtension` 文件夹（详见 [BrowserExtension/README.md](BrowserExtension/README.md)）。在 WinPod「设置 → 音画同步校准与浏览器扩展」里还能打开实测校准工具并一键定位扩展文件夹。
-- **排障提示**：若启动提示缺少运行库，请核对安装的是 **Windows App Runtime 1.8 系列的 x64** 版本；若在「声音路由」打开逐程序均衡提示缺少虚拟通道，请在 Windows「系统 → 声音 → 更多声音设置」中确认 `CABLE In 16ch` 未被禁用，或保持未连接状态为本地扬声器单独使用。
+## 2. 选择声卡模式（二选一）
+
+### 方案 A：零虚拟声卡直连（免装驱动，开箱即听）
+如果你只想快速体验把电脑声音无线送到 HomePod，**不需要安装任何虚拟声卡**：
+1. 直接双击启动 `WinPod.exe`。
+2. 在「设备」页选择你的 HomePod 点击连接（需要时按屏幕提示输入配对 PIN 码）。
+3. WinPod 会自动开启直连模式，通过物理输出回环采集音频，同时静音电脑本地扬声器；断开或退出时自动恢复电脑原本音量与静音状态。
+
+### 方案 B：安装单套 VB-CABLE 驱动（推荐，支持逐程序十段均衡）
+如果你希望解锁 **逐程序十段均衡器（EQ）** 与独立的连接后系统声卡切换，安装 **1 套** VB-CABLE 即可（**不再需要额外安装 Hi-Fi Cable**）：
+1. 前往 [VB-Audio 官网](https://vb-audio.com/Cable/) 下载 **VB-CABLE Virtual Audio Device** Windows 驱动 ZIP 并**全部解压**。
+2. 在解压目录右键以**管理员身份运行** x64 安装程序（`VBCABLE_Setup_x64.exe`），点击 `Install Driver` 并按提示**重启电脑**。
+3. 重启后确认 Windows「设置 → 系统 → 声音 → 更多声音设置 → 播放」里 **`CABLE Input`** 与 **`CABLE In 16ch`** 均处于启用状态（前者用于 HomePod 系统输出，后者由 WinPod 自动复用为逐程序均衡干声通道）。
+
+## 3. 首次连接与常用功能
+
+1. 确保电脑和 HomePod 位于同一可互访的局域网（如挂了代理 TUN 模式，建议将局域网 IP 段设为直连）。
+2. 打开「设备」页等待扫描，选中你的 HomePod（或点「组合…」把两台独立音箱拼成立体声对，或「添加…」手动填局域网 IPv4 地址），点 **「连接」**。
+3. 播放音乐后可直接用电脑键盘音量键或任务栏调节 HomePod 音量。
+4. 常用快捷键：
+   - **`Ctrl + Alt + H`**：一键连接 / 断开（带托盘闪烁提示与右下角可关闭气泡通知）。
+   - **`Ctrl + Alt + W`**：随时呼出 / 聚焦主窗口。
+
+## 4. 加载浏览器音画同步伴侣扩展（可选）
+
+压缩包根目录自带 `BrowserExtension` 文件夹，可让 YouTube、Bilibili 等网页视频自动补偿蓝牙/AirPlay 无线延迟实现口型同步：
+1. 在 WinPod「设置 → 音画同步校准与浏览器伴侣」可先点 **「校准…」** 实测并保存音箱延迟，再点 **「扩展目录」** 打开文件夹。
+2. 在 Edge 打开 `edge://extensions`（Chrome 打开 `chrome://extensions`），开启右上角 **「开发人员模式」**。
+3. 点击 **「加载解压缩的扩展」**，选中 `BrowserExtension` 文件夹即可。播放网页视频时建议将扩展固定到工具栏，可用 `Alt + [` / `Alt + ]` 按 `10 ms` 实时微调。
+
+## 5. 常见问题排查
+
+- **找不到设备或配对失败**：确认系统防火墙未拦截局域网 mDNS/UDP 通信，电脑未处在强隔离的公共 Wi-Fi，可尝试在「设备」页「添加…」输入音箱固定局域网 IPv4 与端口 `7000`。
+- **打开均衡器提示缺少虚拟通道**：检查单套 VB-CABLE 安装后是否已重启电脑，以及 **`CABLE In 16ch`** 是否在 Windows 声音设备列表里被手动禁用。
+- **找不到之前的便携目录配置**：所有用户设置、混音规则与 AirPlay 配对凭据均独立保存在 `%LOCALAPPDATA%\WinPod`，重装或移动程序文件夹不会丢失配对。
