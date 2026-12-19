@@ -13,7 +13,6 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <ProjectReference Include="../Core/WinPod.Core.csproj"/>
-
+    <Compile Include="../Shared/UpdateChecker.cs"/>
   </ItemGroup>
 </Project>
-

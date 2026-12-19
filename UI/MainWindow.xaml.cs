@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -34,6 +35,9 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     bool motionPaused;
     bool windowMinimized;
     bool? compactLayout;
+    AppPage currentPage = AppPage.Playback;
+    SettingsTab currentSettingsTab = SettingsTab.General;
+    bool navigating;
     DateTime lastTimelineEvent;
     WindowMotion? motion;
     RectInt32 normal;
@@ -96,6 +100,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     void LoadMainView(string assets)
     {
         InitializeComponent();
+        VersionHeading.Text = $"WinPod v{UpdateChecker.CurrentAppVersion()}";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarDragArea);
         if (AppWindowTitleBar.IsCustomizationSupported())
@@ -114,7 +119,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             windowMinimized = presenter.State == OverlappedPresenterState.Minimized;
         }
 
-        Navigation.SelectedIndex = Environment.GetCommandLineArgs().Contains("--settings") ? 5 : 0;
+        SelectPage(Environment.GetCommandLineArgs().Contains("--settings") ? AppPage.Settings : AppPage.Playback);
         BuildEqualizer();
         timer.Tick += async (_, _) => await Refresh();
 
@@ -134,7 +139,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                 }
             },
             RememberPosition,
-            () => Navigation.SelectedIndex = 5);
+            () => SelectPage(AppPage.Settings));
 
         AppWindow.Changed += (_, _) =>
         {
@@ -261,7 +266,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         refreshing = true;
         try
         {
-            bool history = Navigation.SelectedIndex == 2;
+            bool history = currentPage == AppPage.Logs;
             var reply = await Wire.Send(new Command("state", Value: history ? 1 : 0));
             if (!closed && !motionPaused && !windowMinimized && reply.State is { } state)
             {
@@ -270,13 +275,13 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                     recentHead = state.Events.FirstOrDefault();
                     expandedRecent = FormatRecent(state.Events);
                 }
-                if (Navigation.SelectedIndex == 0)
+                if (currentPage == AppPage.Playback)
                 {
                     ShowRecent(state);
                 }
                 missedPolls = 0;
                 ClearWarning(ContactWarning);
-                if (panel?.Revision != state.Revision || (Navigation.SelectedIndex == 2 && historyRevision != state.Revision))
+                if (panel?.Revision != state.Revision || (currentPage == AppPage.Logs && historyRevision != state.Revision))
                 {
                     Render(state);
                 }
@@ -375,19 +380,24 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
 
             Speakers.IsEnabled = !state.Active;
             RenderPortrait(state);
-            DeviceNote.Text = state.Active
-                ? "音箱已连接。断开后可以切换播放设备。"
-                : state.Devices.Length == 0
-                    ? "请确认音箱与电脑位于同一局域网，也可以手动添加地址。"
-                    : Selected is { IsStereo: true, Complete: false }
-                        ? $"{Selected.Name} 当前只有 {Selected.Members?.Length ?? 0}/2 台成员在线，需两台都在线才可连接。"
-                        : Selected is { Busy: true }
-                            ? $"{Selected.Name} 当前正被其他设备占用，点击连接时将先询问是否接管。"
-                            : $"发现 {state.Devices.Length} 台设备，选定后即可连接。";
-            if (Selected is { IsStereo: true } stereo)
+            if (state.Devices.Length == 0)
+            {
+                DeviceNote.Text = "请确认音箱与电脑在同一局域网，或通过「管理」手动添加";
+                DeviceNote.Visibility = Visibility.Visible;
+            }
+            else if (Selected is { IsStereo: true, Complete: false })
+            {
+                DeviceNote.Text = $"立体声成员 {Selected.Members?.Length ?? 0}/2 在线，需全部在线后连接";
+                DeviceNote.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                DeviceNote.Visibility = Visibility.Collapsed;
+            }
+            if (Selected is { IsStereo: true, Complete: false } stereo)
             {
                 string memberText = stereo.Members is { Length: > 0 } ? string.Join(" / ", stereo.Members) : "暂无在线成员";
-                StereoMembersNote.Text = $"立体声成员（{stereo.Members?.Length ?? 0}/2 在线）：{memberText}";
+                StereoMembersNote.Text = memberText;
                 StereoMembersNote.Visibility = Visibility.Visible;
             }
             else
@@ -396,8 +406,18 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             }
 
             Status.Text = state.Status;
-            Light.Fill = new SolidColorBrush(state.Active ? Color.FromArgb(255, 47, 174, 148) : Colors.Gray);
-            ConnectButton.Content = state.Active ? "断开" : Selected != null ? "连接" : "选择设备";
+            bool darkTheme = Root.RequestedTheme == ElementTheme.Dark;
+            bool transitional = state.Status.Contains("正在连接") || state.Status.Contains("正在配对");
+            Color statusColor = !state.Active
+                ? Color.FromArgb(140, 142, 142, 147)
+                : transitional
+                    ? (darkTheme ? Color.FromArgb(255, 255, 159, 10) : Color.FromArgb(255, 201, 112, 0))
+                    : (darkTheme ? Color.FromArgb(255, 48, 209, 88) : Color.FromArgb(255, 36, 138, 61));
+            var statusBrush = new SolidColorBrush(statusColor);
+            Light.Fill = statusBrush;
+            HeroLight.Fill = statusBrush;
+            ConnectButton.Content = state.Active ? "断开" : Selected != null ? "连接" : "添加音箱";
+            ConnectButton.IsEnabled = state.Active || Selected == null || Selected.Complete;
             if (Application.Current.Resources.TryGetValue("AccentButtonStyle", out var accentRes) && accentRes is Style accentStyle)
             {
                 ConnectButton.Style = state.Active ? null : accentStyle;
@@ -405,12 +425,12 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             string hotkeyText = state.HotkeyReady && state.Hotkey.Length > 0 ? Chord.Label(state.Hotkey) : "";
             HotkeyBadge.Text = hotkeyText;
             HotkeyPill.Visibility = hotkeyText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            DeviceCountBadge.Text = state.Devices.Length > 0 ? $"{state.Devices.Length} 台" : "未发现";
-            DeviceConnect.Content = state.Active ? "断开" : "连接";
-            DeviceConnect.IsEnabled = state.Active || (Selected != null && Selected.Complete);
             Pair.IsEnabled = !state.Active && Selected != null && Selected.Complete;
             Forget.Visibility = Selected?.Id.StartsWith("manual:") == true && !state.Active ? Visibility.Visible : Visibility.Collapsed;
             RemoveStereo.Visibility = Selected?.IsCustomStereo == true && !state.Active ? Visibility.Visible : Visibility.Collapsed;
+            SpeakerDestructiveSep.Visibility = (Forget.Visibility == Visibility.Visible || RemoveStereo.Visibility == Visibility.Visible)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
 
             Volume.IsEnabled = state.Volume.HasValue;
             if (!volumeSending && !pendingVolume.HasValue && state.Volume.HasValue)
@@ -419,13 +439,34 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             }
             if (!volumeSending)
             {
-                VolumeValue.Text = state.Volume is int level ? $"{level}%" : "—";
+                VolumeValue.Text = state.Volume is int level ? $"{level}" : "—";
             }
 
-            Mute.Content = state.Volume == 0 ? "恢复" : "静音";
+            MuteIcon.Glyph = state.Volume == 0 ? "\uE74F" : "\uE767";
+            string muteLabel = state.Volume == 0 ? "恢复音量" : "静音";
+            ToolTipService.SetToolTip(Mute, muteLabel);
+            AutomationProperties.SetName(Mute, muteLabel);
             Mute.IsEnabled = state.CanMute;
             Mark.IsEnabled = LogMark.IsEnabled = state.Active;
             SyncLatency();
+            VolumeSubhead.Text = state.Active ? "键盘音量键与系统混音台已同步" : "连接后同步 HomePod 音量与系统音量键";
+            var sample = state.Samples.LastOrDefault();
+            LiveLatencyValue.Text = !state.Active
+                ? "待机就绪"
+                : sample is { LocalMs: { } loc, NetworkMs: { } net }
+                    ? $"{loc:F1} / {net:F1} ms"
+                    : sample?.LocalMs is { } onlyLoc
+                        ? $"{onlyLoc:F1} ms"
+                        : "采集预热中";
+            LiveCalibrationValue.Text = state.CalibratedOffsetMs is int calOffset
+                ? $"已校准 {calOffset} ms"
+                : $"跟随 {state.Latency} ms";
+            var rules = new List<string>();
+            if (state.Reconnect) rules.Add("自动重连");
+            if (state.AvoidBusy) rules.Add("避让");
+            if (state.AutoGameLatency) rules.Add("游戏低延迟");
+            if (state.IdleDisconnect) rules.Add("定时断开");
+            LiveRulesValue.Text = rules.Count > 0 ? string.Join(" · ", rules) : "手动控制";
 
             var optionState = $"{state.Hotkey}/{state.WindowHotkey}/{state.HotkeyReady}/{state.WindowHotkeyReady}/{state.Reconnect}/{state.Standby}/{state.Rate}/{state.HotkeyToast}/{state.AvoidBusy}/{state.AutoGameLatency}/{state.StartAtLogin}/{state.AutoConnect}/{state.IdleDisconnect}/{state.IdleDisconnectMinutes}/{state.IdleScheduleOnly}/{state.IdleStart}/{state.IdleEnd}/{state.CalibratedOffsetMs}";
             if (optionState != optionsKey)
@@ -455,9 +496,10 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                 }
             }
 
-            if (Navigation.SelectedIndex == 2 && historyRevision != state.Revision)
+            if (currentPage == AppPage.Logs && historyRevision != state.Revision)
             {
                 historyRevision = state.Revision;
+                EventCountLabel.Text = state.Events.Length > 0 ? $"共 {state.Events.Length} 条" : "暂无记录";
                 if (state.Events.FirstOrDefault()?.Time is { } newest && newest != lastTimelineEvent)
                 {
                     Timeline.ItemsSource = state.Events
@@ -495,7 +537,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     {
         if (panel?.Active != true && Selected == null)
         {
-            Navigation.SelectedIndex = 1;
+            AddSpeaker(sender, e);
             return;
         }
         await Act(panel?.Active == true ? new Command("stop") : new Command("connect", Selected?.Id));
@@ -676,6 +718,56 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         }
     }
 
+    async void CheckUpdateClick(object sender, RoutedEventArgs e)
+    {
+        CheckUpdateButton.IsEnabled = false;
+        UpdateStatusText.Text = "正在检查最新版本…";
+        try
+        {
+            var result = await UpdateChecker.CheckLatestAsync(UpdateChecker.CurrentAppVersion());
+            if (closed) return;
+            UpdateStatusText.Text = result.Message;
+
+            if (result.Status == UpdateStatus.UpdateAvailable)
+            {
+                var dialog = new ContentDialog
+                {
+                    Title = $"发现新版本 v{result.LatestVersion}",
+                    Content = $"当前版本：v{result.CurrentVersion}\n最新版本：v{result.LatestVersion}\n\n国内网络若打不开 GitHub，可启用代理后再下载。\n首次运行安装包或新版本时，若出现 Windows SmartScreen 提示「Windows 已保护你的电脑」，请点击「更多信息」→「仍要运行」。",
+                    PrimaryButtonText = "打开下载页",
+                    CloseButtonText = "暂不更新",
+                    DefaultButton = ContentDialogButton.Primary,
+                    XamlRoot = Root.XamlRoot,
+                    RequestedTheme = Root.RequestedTheme
+                };
+                if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                {
+                    OpenExternalUrl(result.ReleaseUrl);
+                }
+            }
+        }
+        finally
+        {
+            if (!closed) CheckUpdateButton.IsEnabled = true;
+        }
+    }
+
+    void OpenReleasesClick(object sender, RoutedEventArgs e) => OpenExternalUrl(UpdateChecker.LatestReleaseUrl);
+
+    void OpenVbCableClick(object sender, RoutedEventArgs e) => OpenExternalUrl(UpdateChecker.VbCablePageUrl);
+
+    void OpenExternalUrl(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
     async void AddSpeaker(object sender, RoutedEventArgs e)
     {
         var name = new TextBox { Header = "显示名称", PlaceholderText = "HomePod mini" };
@@ -765,62 +857,134 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         }
     }
 
+    void SelectPage(AppPage page, SettingsTab? settingsTab = null)
+    {
+        if (SettingsPage == null) return;
+        navigating = true;
+        try
+        {
+            Navigation.SelectedIndex = page == AppPage.Settings ? -1 : (int)page;
+            SettingsNavigation.SelectedIndex = page == AppPage.Settings ? 0 : -1;
+        }
+        finally
+        {
+            navigating = false;
+        }
+        _ = SwitchPageAsync(page, settingsTab);
+    }
+
     async void Navigate(object sender, SelectionChangedEventArgs args)
     {
-        if (SettingsPage == null)
+        if (navigating || SettingsPage == null || Navigation.SelectedIndex is < 0 or > 2) return;
+        navigating = true;
+        try
         {
-            return;
+            SettingsNavigation.SelectedIndex = -1;
         }
-        var pages = new[] { PlaybackPage, DevicesPage, LogPage, RoutingPage, AppearancePage, SettingsPage };
-        int index = Navigation.SelectedIndex;
-        if (index < 0 || index >= pages.Length)
+        finally
         {
-            return;
+            navigating = false;
         }
+        await SwitchPageAsync((AppPage)Navigation.SelectedIndex);
+    }
+
+    async void NavigateSettings(object sender, SelectionChangedEventArgs args)
+    {
+        if (navigating || SettingsPage == null || SettingsNavigation.SelectedIndex != 0) return;
+        navigating = true;
+        try
+        {
+            Navigation.SelectedIndex = -1;
+        }
+        finally
+        {
+            navigating = false;
+        }
+        await SwitchPageAsync(AppPage.Settings);
+    }
+
+    void SettingsTabClick(object sender, RoutedEventArgs e)
+    {
+        var tab = (sender as FrameworkElement)?.Tag switch
+        {
+            "audio" => SettingsTab.Audio,
+            "automation" => SettingsTab.Automation,
+            "appearance" => SettingsTab.Appearance,
+            _ => SettingsTab.General
+        };
+        _ = ApplySettingsTabAsync(tab);
+    }
+
+    void OpenAudioSettingsClick(object sender, RoutedEventArgs e) => SelectPage(AppPage.Settings, SettingsTab.Audio);
+    void OpenSceneSettingsClick(object sender, RoutedEventArgs e) => SelectPage(AppPage.Settings, SettingsTab.Automation);
+
+    async Task ApplySettingsTabAsync(SettingsTab tab)
+    {
+        currentSettingsTab = tab;
+        SettingsGeneralPanel.Visibility = tab == SettingsTab.General ? Visibility.Visible : Visibility.Collapsed;
+        SettingsAudioPanel.Visibility = tab == SettingsTab.Audio ? Visibility.Visible : Visibility.Collapsed;
+        SettingsAutomationPanel.Visibility = tab == SettingsTab.Automation ? Visibility.Visible : Visibility.Collapsed;
+        AppearancePage.Visibility = tab == SettingsTab.Appearance ? Visibility.Visible : Visibility.Collapsed;
+        TabGeneral.IsChecked = tab == SettingsTab.General;
+        TabAudio.IsChecked = tab == SettingsTab.Audio;
+        TabAutomation.IsChecked = tab == SettingsTab.Automation;
+        TabAppearance.IsChecked = tab == SettingsTab.Appearance;
+        SettingsBar.Visibility = currentPage == AppPage.Settings && tab != SettingsTab.Appearance
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        DetailScroll.ChangeView(null, 0, null, true);
+        if (tab == SettingsTab.Audio)
+        {
+            await LoadStudio();
+        }
+    }
+
+    async Task SwitchPageAsync(AppPage page, SettingsTab? settingsTab = null)
+    {
+        var previous = currentPage;
+        currentPage = page;
+        var pages = new FrameworkElement[] { PlaybackPage, RoutingPage, LogPage, SettingsPage };
+        int index = (int)page;
 
         PageEntrance.Stop();
         for (int i = 0; i < pages.Length; i++)
         {
             pages[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
         }
-        RoutingBar.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
-        SettingsBar.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
+        PlaybackToolbar.Visibility = page == AppPage.Playback ? Visibility.Visible : Visibility.Collapsed;
+        MixerToolbar.Visibility = page == AppPage.Mixer ? Visibility.Visible : Visibility.Collapsed;
+        LogsToolbar.Visibility = page == AppPage.Logs ? Visibility.Visible : Visibility.Collapsed;
+        RoutingBar.Visibility = page == AppPage.Mixer ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = PageNames[index];
-        CrumbParent.Visibility = CrumbChevron.Visibility = index == 0 ? Visibility.Collapsed : Visibility.Visible;
+        CrumbParent.Visibility = CrumbChevron.Visibility = page == AppPage.Playback ? Visibility.Collapsed : Visibility.Visible;
         DetailScroll.ChangeView(null, 0, null, true);
 
-        if (Root.IsLoaded && args.RemovedItems.Count > 0 && uiSettings.AnimationsEnabled)
+        if (Root.IsLoaded && previous != page && uiSettings.AnimationsEnabled)
         {
             PageEntrance.Begin();
         }
-        if (index == 0 && panel != null)
+        if (page == AppPage.Settings)
         {
-            ShowRecent(panel);
-            await Refresh();
+            await ApplySettingsTabAsync(settingsTab ?? currentSettingsTab);
         }
-        if (index == 3)
+        else
         {
-            await LoadStudio();
+            SettingsBar.Visibility = Visibility.Collapsed;
+            if (page == AppPage.Playback && panel != null)
+            {
+                ShowRecent(panel);
+                await Refresh();
+            }
+            else if (page == AppPage.Mixer)
+            {
+                await LoadStudio();
+            }
+            else if (page == AppPage.Logs && panel != null)
+            {
+                historyRevision = -1;
+                await Refresh();
+            }
         }
-        if (index == 2 && panel != null)
-        {
-            historyRevision = -1;
-            await Refresh();
-        }
-    }
-
-    void OpenDevicesClick(object sender, RoutedEventArgs e) => Navigation.SelectedIndex = 1;
-
-    void DevicesGridSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (DevicesAddCard == null || DevicesStereoCard == null || e.NewSize.Width < 1) return;
-        bool stack = e.NewSize.Width < 560;
-        Grid.SetRow(DevicesAddCard, 0);
-        Grid.SetColumn(DevicesAddCard, 0);
-        Grid.SetColumnSpan(DevicesAddCard, stack ? 2 : 1);
-        Grid.SetRow(DevicesStereoCard, stack ? 1 : 0);
-        Grid.SetColumn(DevicesStereoCard, stack ? 0 : 1);
-        Grid.SetColumnSpan(DevicesStereoCard, stack ? 2 : 1);
     }
 
     void WindowSizeChanged(object sender, SizeChangedEventArgs e)
@@ -833,12 +997,12 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         bool compact = width < 820;
         bool maximized = IsMaximized;
         SetPlaybackScale(maximized && width >= 820 && e.NewSize.Height >= 540);
-        if (panel != null && Navigation.SelectedIndex == 0)
+        if (panel != null && currentPage == AppPage.Playback)
         {
             ShowRecent(panel);
         }
 
-        double nav = compact ? 64 : maximized ? Math.Clamp(width * 0.19, 210, 268) : Math.Clamp(width * 0.18, 178, 224);
+        double nav = compact ? 64 : maximized ? Math.Clamp(width * 0.19, 220, 268) : Math.Clamp(width * 0.18, 192, 224);
         if (Math.Abs(NavWidth.Width.Value - nav) >= 0.5)
         {
             NavWidth.Width = new GridLength(nav);
@@ -848,14 +1012,14 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             return;
         }
         compactLayout = compact;
-        foreach (var label in new[] { BrandName, BrandTag, Status, NavPlay, NavDevices, NavLogs, NavRouting, NavAppearance, NavSettings })
+        foreach (var label in new[] { BrandName, Status, NavPlay, NavMixer, NavLogs, NavSettings })
         {
             label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         }
         if (StatusCard.Child is StackPanel statusStack)
         {
             statusStack.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-            statusStack.Spacing = compact ? 0 : 9;
+            statusStack.Spacing = compact ? 0 : 8;
         }
         FitContent(DetailScroll.ActualWidth);
     }
@@ -869,36 +1033,75 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             return;
         }
         bool narrow = compactLayout == true;
-        double side = Math.Max(narrow ? 14 : 28, (width - 1120) / 2);
-        Layout.Margin = new Thickness(side, narrow ? 10 : 14, side, narrow ? 18 : 24);
+        double side = Math.Max(narrow ? 16 : 24, (width - 1120) / 2);
+        Layout.Margin = new Thickness(side, 12, side, 24);
+    }
+
+    void HeaderGridSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (MixerToolbar == null || e.NewSize.Width < 1)
+        {
+            return;
+        }
+        bool narrow = e.NewSize.Width < 700;
+        Grid.SetRow(MixerToolbar, narrow ? 1 : 0);
+        Grid.SetColumn(MixerToolbar, narrow ? 0 : 1);
+        Grid.SetColumnSpan(MixerToolbar, narrow ? 2 : 1);
+        MixerToolbar.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+    }
+
+    void LogKpiSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (KpiCard1 == null || KpiCard2 == null || KpiCard3 == null || e.NewSize.Width < 1)
+        {
+            return;
+        }
+        bool compact = e.NewSize.Width < 560;
+        var pad = compact ? new Thickness(14, 12, 14, 12) : new Thickness(20, 16, 20, 16);
+        double valueSize = compact ? 20 : 26;
+        foreach (var card in new[] { KpiCard1, KpiCard2, KpiCard3 })
+        {
+            card.Padding = pad;
+        }
+        foreach (var val in new[] { StatLocalValue, StatNetworkValue, StatDropValue })
+        {
+            val.FontSize = valueSize;
+        }
+    }
+
+    bool chartDrawQueued;
+    void ChartThemeChanged(FrameworkElement sender, object args)
+    {
+        if (chartDrawQueued)
+        {
+            return;
+        }
+        chartDrawQueued = DispatcherQueue.TryEnqueue(() =>
+        {
+            chartDrawQueued = false;
+            if (!closed && Chart.IsLoaded && currentPage == AppPage.Logs)
+            {
+                DrawChart();
+            }
+        });
     }
 
     void ChartSizeChanged(object sender, SizeChangedEventArgs args) => DrawChart();
 
     void DrawChart()
     {
-        if (Chart == null || Navigation.SelectedIndex != 2 || panel == null)
+        if (Chart == null || currentPage != AppPage.Logs || panel == null)
         {
             return;
         }
         Chart.Children.Clear();
-        var samples = panel.Samples.Where(x => x.Time >= DateTime.Now.AddMinutes(-5)).ToArray();
-        if (samples.Length == 0)
-        {
-            StatLocalValue.Text = StatNetworkValue.Text = StatDropValue.Text = "—";
-            Legend.Text = "播放后显示采集与网络反馈趋势。";
-            return;
-        }
-
-        double max = Math.Max(10, samples.Select(s => Math.Max(s.LocalMs ?? 0, s.NetworkMs ?? 0)).Max());
+        bool dark = Chart.ActualTheme == ElementTheme.Dark;
         double width = Math.Max(20, Chart.ActualWidth - 4);
-        double height = 100;
-        var start = samples[0].Time;
-        double range = Math.Max(1, (samples[^1].Time - start).TotalSeconds);
-        double X(DateTime t) => 2 + width * (t - start).TotalSeconds / range;
-
-        var guideBrush = new SolidColorBrush(Color.FromArgb(42, 128, 128, 128));
-        foreach (double y in new[] { height * 0.5, height })
+        double height = Math.Max(60, Chart.Height - 8);
+        var guideBrush = new SolidColorBrush(Color.FromArgb(dark ? (byte)26 : (byte)22, dark ? (byte)255 : (byte)0, dark ? (byte)255 : (byte)0, dark ? (byte)255 : (byte)0));
+        var axisInk = new SolidColorBrush(dark ? Color.FromArgb(140, 180, 180, 188) : Color.FromArgb(140, 80, 80, 90));
+        double midY = 4.0 + (height - 4.0) * 0.5;
+        foreach (double y in new[] { 4.0, midY, height })
         {
             Chart.Children.Add(new Line
             {
@@ -912,48 +1115,118 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             });
         }
 
+        var samples = panel.Samples.Where(x => x.Time >= DateTime.Now.AddMinutes(-5)).ToArray();
+        if (samples.Length == 0)
+        {
+            StatLocalValue.Text = StatNetworkValue.Text = StatDropValue.Text = "—";
+            Legend.Text = "播放后显示最近五分钟采集与网络反馈趋势。";
+            var emptyText = new TextBlock
+            {
+                Text = "等待播放后绘制实时传输趋势",
+                FontSize = 12,
+                Foreground = axisInk
+            };
+            emptyText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(emptyText, Math.Max(4, (Chart.ActualWidth - emptyText.DesiredSize.Width) / 2));
+            Canvas.SetTop(emptyText, Math.Max(4, (Chart.Height - emptyText.DesiredSize.Height) / 2));
+            Chart.Children.Add(emptyText);
+            return;
+        }
+
+        Color localColor = dark ? Color.FromArgb(255, 48, 209, 88) : Color.FromArgb(255, 36, 138, 61);
+        Color netColor = dark ? Color.FromArgb(255, 10, 132, 255) : Color.FromArgb(255, 0, 113, 236);
+        Color markColor = dark ? Color.FromArgb(200, 255, 159, 10) : Color.FromArgb(200, 201, 112, 0);
+
+        double max = Math.Max(10, samples.Select(s => Math.Max(s.LocalMs ?? 0, s.NetworkMs ?? 0)).Max());
+        var start = samples[0].Time;
+        double range = Math.Max(1, (samples[^1].Time - start).TotalSeconds);
+        double X(DateTime t) => 2 + width * (t - start).TotalSeconds / range;
+
+        void AxisLabel(string text, double y)
+        {
+            var lbl = new TextBlock
+            {
+                Text = text,
+                FontSize = 11,
+                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                Foreground = axisInk
+            };
+            lbl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(lbl, Math.Max(4, width - lbl.DesiredSize.Width - 2));
+            Canvas.SetTop(lbl, y);
+            Chart.Children.Add(lbl);
+        }
+        AxisLabel($"{max:F0} ms", 2);
+        AxisLabel($"{max / 2:F0} ms", midY - 8);
+        AxisLabel("0 ms", height - 15);
+
         foreach (var marker in panel.Events.Where(e => e.Kind == "标记" && e.Time >= start && e.Time <= samples[^1].Time))
         {
             Chart.Children.Add(new Line
             {
                 X1 = X(marker.Time),
                 X2 = X(marker.Time),
-                Y1 = 0,
+                Y1 = 4,
                 Y2 = height,
-                Stroke = new SolidColorBrush(Colors.Orange),
-                StrokeThickness = 1
+                Stroke = new SolidColorBrush(markColor),
+                StrokeThickness = 1.5,
+                StrokeDashArray = new DoubleCollection { 3, 3 }
             });
         }
 
         void Series(Func<Sample, double?> value, Color color)
         {
-            Polyline? line = null;
+            var strokeBrush = new SolidColorBrush(color);
+            var fillBrush = new SolidColorBrush(Color.FromArgb(dark ? (byte)24 : (byte)20, color.R, color.G, color.B));
+            var segments = new List<List<Point>>();
+            List<Point>? current = null;
             DateTime? previous = null;
             foreach (var s in samples)
             {
                 if (value(s) is not { } ms)
                 {
-                    line = null;
+                    current = null;
                     continue;
                 }
-                if (line == null || (s.Time - previous)?.TotalSeconds > 4)
+                if (current == null || (s.Time - previous)?.TotalSeconds > 4)
                 {
-                    line = new Polyline { Stroke = new SolidColorBrush(color), StrokeThickness = 2 };
-                    Chart.Children.Add(line);
+                    current = [];
+                    segments.Add(current);
                 }
-                line.Points.Add(new Point(X(s.Time), height - Math.Clamp(ms / max, 0, 1) * (height - 4)));
+                current.Add(new Point(X(s.Time), height - Math.Clamp(ms / max, 0, 1) * (height - 4)));
                 previous = s.Time;
+            }
+            foreach (var pts in segments)
+            {
+                if (pts.Count == 1)
+                {
+                    var dot = new Ellipse { Width = 5, Height = 5, Fill = strokeBrush };
+                    Canvas.SetLeft(dot, pts[0].X - 2.5);
+                    Canvas.SetTop(dot, pts[0].Y - 2.5);
+                    Chart.Children.Add(dot);
+                    continue;
+                }
+                var fillFigure = new PathFigure { StartPoint = new Point(pts[0].X, height), IsClosed = true };
+                foreach (var pt in pts) fillFigure.Segments.Add(new LineSegment { Point = pt });
+                fillFigure.Segments.Add(new LineSegment { Point = new Point(pts[^1].X, height) });
+                var fillGeometry = new PathGeometry();
+                fillGeometry.Figures.Add(fillFigure);
+                Chart.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = fillGeometry, Fill = fillBrush });
+
+                var line = new Polyline { Stroke = strokeBrush, StrokeThickness = 2 };
+                foreach (var pt in pts) line.Points.Add(pt);
+                Chart.Children.Add(line);
             }
         }
 
-        Series(s => s.LocalMs, Colors.MediumSeaGreen);
-        Series(s => s.NetworkMs, Colors.CornflowerBlue);
+        Series(s => s.LocalMs, localColor);
+        Series(s => s.NetworkMs, netColor);
         var latest = samples[^1];
         string F(double? v) => v is { } ms ? $"{ms:F1} ms" : "—";
         StatLocalValue.Text = F(latest.LocalMs);
         StatNetworkValue.Text = F(latest.NetworkMs);
         StatDropValue.Text = $"{latest.Underruns ?? 0} / {latest.Expired ?? 0}";
-        Legend.Text = $"绿色  采集到发送 {F(latest.LocalMs)}     蓝色  网络反馈 {F(latest.NetworkMs)}     橙线  卡顿标记 · 纵轴 0–{max:F0} ms（{start:HH:mm:ss}–{latest.Time:HH:mm:ss}）";
+        Legend.Text = $"时间窗口 {start:HH:mm:ss}–{latest.Time:HH:mm:ss} · 纵轴 0–{max:F0} ms · 共 {samples.Length} 个采样点";
     }
 
     async void ExportClick(object sender, RoutedEventArgs e)
@@ -978,7 +1251,9 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                 "WinPod 运行记录",
                 $"目标延迟 {data.Latency} ms · 采样率 {data.Rate} Hz"
             };
-            lines.AddRange(data.Events.Reverse().Select(x => $"{x.Time:HH:mm:ss}  {x.Kind}  {x.Summary}"));
+            lines.AddRange(data.Events.Reverse().Select(x => string.IsNullOrWhiteSpace(x.Details)
+                ? $"{x.Time:HH:mm:ss}  {x.Kind}  {x.Summary}"
+                : $"{x.Time:HH:mm:ss}  {x.Kind}  {x.Summary}  |  {x.Details}"));
             lines.Add("时间 / 本地采集至发送 p95(ms) / 网络反馈(ms) / 采集欠载累计 / 补发过期累计");
             lines.AddRange(data.Samples.Select(x => $"{x.Time:HH:mm:ss}  {x.LocalMs:F1}  {x.NetworkMs:F1}  {x.Underruns}  {x.Expired}"));
             await File.WriteAllLinesAsync(file.Path, lines, Encoding.UTF8);

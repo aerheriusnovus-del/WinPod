@@ -10,8 +10,12 @@ namespace WinPod.UI;
 
 public sealed partial class MainWindow
 {
-    static readonly string[] PageNames = ["播放", "设备", "运行记录", "声音路由", "个性化", "设置"];
+    private enum AppPage { Playback, Mixer, Logs, Settings }
+    private enum SettingsTab { General, Audio, Automation, Appearance }
+
+    static readonly string[] PageNames = ["播放", "混音台", "运行记录", "设置"];
     static readonly string[] PresetScenes = ["游戏", "观影", "听歌", "稳妥"];
+    static readonly string[] PresetGlyphs = ["\uE7FC", "\uE714", "\uE8D6", "\uE81C"];
     readonly DispatcherTimer latencyTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     (string? Id, int Value)? pendingLatency, sendingLatency;
     bool paintingLatency, draggingLatency;
@@ -54,34 +58,22 @@ public sealed partial class MainWindow
 
     void SetPlaybackScale(bool large)
     {
-        if (DetailCards == null || largePlayback == large) return;
+        if (ControlConsole == null || largePlayback == large) return;
         largePlayback = large;
-        foreach (var card in DetailCards.Children.OfType<Border>())
-        {
-            card.Padding = large ? new Thickness(20, 18, 20, 18) : new Thickness(18, 16, 18, 16);
-        }
-        foreach (var heading in new[] { InfoHeading, VolumeHeading, LatencyHeading, VolumeValue })
-        {
-            heading.FontSize = large ? 19 : 15;
-        }
-        foreach (var icon in new[] { InfoGlyph, VolumeGlyph, LatencyGlyph })
-        {
-            icon.FontSize = large ? 22 : 18;
-        }
-        OutputLabel.FontSize = large ? 14 : 12.5;
-        VolumeControls.Spacing = LatencyControls.Spacing = large ? 9 : 6;
-        DetailCards.Spacing = large ? 11 : 9;
-        ConnectButton.MinWidth = large ? 96 : 84;
-        ConnectButton.FontSize = large ? 15 : 14;
-        Mute.FontSize = large ? 14 : 13;
-        LatencyNumber.Width = large ? 80 : 69;
+        double photoSize = stackedPlayback == true ? 64 : large ? 148 : 124;
+        PhotoArea.Width = PhotoArea.Height = photoSize;
+        PlayingName.FontSize = stackedPlayback == true ? 20 : large ? 26 : 24;
+        VolumeValue.FontSize = 13;
+        Volume.Width = stackedPlayback == true ? 148 : large ? 260 : 220;
+        LatencyNumber.Width = large ? 80 : 72;
         foreach (var button in LatencyPresets.Children.OfType<ToggleButton>())
         {
-            button.FontSize = large ? 13.5 : 12;
-            button.Padding = large ? new Thickness(6, 6, 6, 6) : new Thickness(4, 5, 4, 5);
+            button.Padding = large ? new Thickness(8, 6, 8, 6) : new Thickness(4, 6, 4, 6);
+            if (button.Content is StackPanel row && row.Children.OfType<TextBlock>().FirstOrDefault() is { } label)
+            {
+                label.FontSize = large ? 13 : 12;
+            }
         }
-        PhotoArea.Height = stackedPlayback == true ? 84 : large ? 236 : 182;
-        PlayingName.FontSize = large ? 23 : 20;
     }
 
     void InitializePlayback()
@@ -90,14 +82,17 @@ public sealed partial class MainWindow
         {
             int value = Presets[i];
             string scene = PresetScenes[i];
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+            row.Children.Add(new FontIcon { Glyph = PresetGlyphs[i], FontSize = 13, IsTextScaleFactorEnabled = false, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = $"{scene} {value}", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
             var button = new ToggleButton
             {
-                Content = $"{scene} {value}",
+                Content = row,
                 Tag = value,
-                FontSize = 12,
                 MinWidth = 0,
-                CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(4, 5, 4, 5),
+                CornerRadius = new CornerRadius(4),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(4, 6, 4, 6),
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
             AutomationProperties.SetName(button, $"{value} ms");
@@ -148,16 +143,29 @@ public sealed partial class MainWindow
         PhotoFallback.Visibility = uri == null ? Visibility.Visible : Visibility.Collapsed;
         var name = device == null ? "选择音箱" : DisplayName(device);
         PlayingName.Text = name;
-        FinishLabel.Text = finish?.Name ?? "";
-        FinishLabel.Visibility = finish == null ? Visibility.Collapsed : Visibility.Visible;
-        EditSpeaker.IsEnabled = device != null;
+        EditSpeaker.IsEnabled = EditSpeakerMenuItem.IsEnabled = device != null;
         AutomationProperties.SetName(SpeakerPhoto, product.Name + " " + finish?.Name);
-        var sampleRate = state.Rate == "48000" ? "48 kHz" : "44.1 kHz";
-        var stereoTag = device?.IsStereo == true ? " · 立体声对" : "";
-        var busyNote = !state.Active && device?.Busy == true ? " · 正被占用" : "";
-        OutputLabel.Text = device == null
-            ? "前往设备页选择局域网音箱"
-            : product.Name + stereoTag + "  ·  " + (state.Active ? "AirPlay  ·  " + sampleRate : state.Status + busyNote);
+        if (device == null)
+        {
+            OutputLabel.Text = "请先添加局域网音箱";
+        }
+        else
+        {
+            OutputLabel.Text = string.Join(" · ", new[]
+            {
+                device.Busy && !state.Active ? "正被其他设备占用" : state.Status,
+                product.Name,
+                device.IsStereo ? "立体声对" : null,
+                finish?.Name
+            }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        }
+        UpdateHeroSpecs(CurrentLatency);
+    }
+
+    void UpdateHeroSpecs(int latency)
+    {
+        string rateLabel = panel?.Rate == "48000" ? "48 kHz" : "44.1 kHz";
+        HeroSpecsLine.Text = $"AirPlay 2  ·  {rateLabel}  ·  目标延迟 {latency} ms";
     }
 
     async void EditPortrait(object sender, RoutedEventArgs e)
@@ -178,23 +186,40 @@ public sealed partial class MainWindow
 
     void DetailSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (DetailCards == null || e.NewSize.Width < 1) return;
-        bool stack = e.NewSize.Width < 540;
+        if (ControlConsole == null || e.NewSize.Width < 1) return;
+        bool stack = e.NewSize.Width < 640;
         if (stackedPlayback == stack) return;
         stackedPlayback = stack;
-        Grid.SetColumnSpan(PortraitCard, stack ? 2 : 1);
-        Grid.SetColumn(DetailCards, stack ? 0 : 1);
-        Grid.SetColumnSpan(DetailCards, stack ? 2 : 1);
-        Grid.SetRow(DetailCards, stack ? 1 : 0);
-        DetailCards.Margin = stack ? new Thickness(0, 5, 0, 0) : new Thickness(0);
-        PortraitLayout.ColumnDefinitions[0].Width = stack ? new GridLength(88) : new GridLength(1, GridUnitType.Star);
-        PortraitLayout.ColumnDefinitions[1].Width = stack ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-        Grid.SetColumnSpan(PhotoArea, stack ? 1 : 2);
-        PhotoArea.Height = stack ? 84 : largePlayback == true ? 236 : 182;
-        Grid.SetColumn(PortraitCaption, stack ? 1 : 0);
-        Grid.SetRow(PortraitCaption, stack ? 0 : 1);
-        Grid.SetColumnSpan(PortraitCaption, stack ? 1 : 2);
-        PortraitCaption.Margin = stack ? new Thickness(12, 0, 0, 0) : new Thickness(0, 9, 0, 0);
+
+        PlaybackPage.Spacing = stack ? 12 : 16;
+        HeroBanner.Padding = stack ? new Thickness(16, 10, 16, 10) : new Thickness(24, 18, 24, 18);
+        HeroGrid.RowSpacing = stack ? 8 : 10;
+        double photoSize = stack ? 64 : largePlayback == true ? 148 : 124;
+        PhotoArea.Width = PhotoArea.Height = photoSize;
+        HeroSpecsLine.Visibility = stack ? Visibility.Collapsed : Visibility.Visible;
+
+        Grid.SetRow(HeroActionBlock, stack ? 1 : 0);
+        Grid.SetColumn(HeroActionBlock, stack ? 0 : 2);
+        Grid.SetColumnSpan(HeroActionBlock, stack ? 3 : 1);
+        HeroActionBlock.Orientation = stack ? Orientation.Horizontal : Orientation.Vertical;
+        HeroActionBlock.HorizontalAlignment = stack ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        ConnectButton.MinWidth = stack ? 128 : 136;
+        ConnectButton.Height = stack ? 34 : 40;
+        PlayingName.FontSize = stack ? 20 : largePlayback == true ? 26 : 24;
+
+        VolumeCard.Padding = LatencyCard.Padding = stack ? new Thickness(14, 10, 14, 10) : new Thickness(18, 14, 18, 14);
+        Volume.Width = stack ? 148 : largePlayback == true ? 260 : 220;
+        LatencyControls.Spacing = stack ? 8 : 10;
+        VolumeSubhead.Visibility = LatencySubhead.Visibility = stack ? Visibility.Collapsed : Visibility.Visible;
+
+        Grid.SetRow(RecentCard, 0);
+        Grid.SetColumn(RecentCard, 0);
+        Grid.SetColumnSpan(RecentCard, stack ? 2 : 1);
+        Grid.SetRow(LinkStatusCard, stack ? 1 : 0);
+        Grid.SetColumn(LinkStatusCard, stack ? 0 : 1);
+        Grid.SetColumnSpan(LinkStatusCard, stack ? 2 : 1);
+        RecentCard.Padding = LinkStatusCard.Padding = stack ? new Thickness(14, 10, 14, 10) : new Thickness(18, 14, 18, 14);
+        RecentControls.Spacing = stack ? 6 : 10;
     }
 
     string? LatencyId => Selected?.Id ?? panel?.Current ?? panel?.Last;
@@ -217,6 +242,7 @@ public sealed partial class MainWindow
             {
                 button.IsChecked = (int)button.Tag == value;
             }
+            UpdateHeroSpecs(value);
         }
         finally
         {
@@ -273,6 +299,6 @@ public sealed partial class MainWindow
         if (!closed && !pendingLatency.HasValue && !refreshing) SyncLatency();
     }
 
-    void OpenLogsClick(object sender, RoutedEventArgs e) => Navigation.SelectedIndex = 2;
-    void BackToPlayback(object sender, RoutedEventArgs e) => Navigation.SelectedIndex = 0;
+    void OpenLogsClick(object sender, RoutedEventArgs e) => SelectPage(AppPage.Logs);
+    void BackToPlayback(object sender, RoutedEventArgs e) => SelectPage(AppPage.Playback);
 }

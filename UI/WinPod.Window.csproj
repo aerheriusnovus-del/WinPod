@@ -24,6 +24,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="1.8.260921001" />
     <Compile Include="../Shared/Protocol.cs" />
     <Compile Include="../Shared/Studio.cs" />
+    <Compile Include="../Shared/UpdateChecker.cs" />
     <Content Include="../Assets/HomePods/*.png" Link="HomePods/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Unpackaged MRT builds generate the PRI and XBFs but omit them from dotnet publish. -->

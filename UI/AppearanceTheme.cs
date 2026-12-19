@@ -68,9 +68,9 @@ internal sealed class AccentPalette
         Register(accentText, "AccentTextFillColorPrimaryBrush AccentTextFillColorSecondaryBrush AccentTextFillColorTertiaryBrush HyperlinkButtonForeground HyperlinkButtonForegroundPointerOver HyperlinkButtonForegroundPressed HyperlinkForeground HyperlinkForegroundPointerOver HyperlinkForegroundPressed");
 
         RegisterStates(fill, hover, pressed,
-            "SliderThumbBackground SliderTrackValueFill AccentButtonBackground ToggleButtonBackgroundChecked ToggleSwitchFillOn ToggleSwitchStrokeOn RadioButtonOuterEllipseCheckedStroke RadioButtonOuterEllipseCheckedFill CheckBoxCheckBackgroundStrokeChecked CheckBoxCheckBackgroundStrokeIndeterminate CheckBoxCheckBackgroundFillChecked CheckBoxCheckBackgroundFillIndeterminate");
+            "SliderThumbBackground SliderTrackValueFill AccentButtonBackground ToggleSwitchFillOn ToggleSwitchStrokeOn RadioButtonOuterEllipseCheckedStroke RadioButtonOuterEllipseCheckedFill CheckBoxCheckBackgroundStrokeChecked CheckBoxCheckBackgroundStrokeIndeterminate CheckBoxCheckBackgroundFillChecked CheckBoxCheckBackgroundFillIndeterminate");
         RegisterStates(onFill, onFill, onPressed,
-            "AccentButtonForeground ToggleButtonForegroundChecked RadioButtonCheckGlyphFill ToggleSwitchKnobFillOn CheckBoxCheckGlyphForegroundChecked CheckBoxCheckGlyphForegroundIndeterminate");
+            "AccentButtonForeground RadioButtonCheckGlyphFill ToggleSwitchKnobFillOn CheckBoxCheckGlyphForegroundChecked CheckBoxCheckGlyphForegroundIndeterminate");
     }
 
     void Register(SolidColorBrush brush, string names)
@@ -90,17 +90,22 @@ internal sealed class AccentPalette
 
     public void Update(bool dark, Color? custom, UISettings system)
     {
-        Color surface = dark ? Color.FromArgb(255, 32, 32, 32) : Colors.White;
-        Color baseColor = custom ?? system.GetColorValue(dark ? UIColorType.AccentLight2 : UIColorType.AccentDark1);
-        baseColor = ContrastColor(baseColor, surface, 3);
-        var ink = Brightness(baseColor) > .179 ? Colors.Black : Colors.White;
+        Color surface = dark ? Color.FromArgb(255, 28, 28, 30) : Colors.White;
+        Color seed = custom ?? system.GetColorValue(dark ? UIColorType.AccentLight2 : UIColorType.AccentDark1);
+        Color baseColor = EnforceFillContrast(seed, surface);
+        var ink = InkFor(baseColor);
         fill.Color = baseColor;
         hover.Color = Blend(baseColor, surface, .10);
         pressed.Color = Blend(baseColor, surface, .18);
         onFill.Color = ink;
-        onPressed.Color = Brightness(pressed.Color) > .179 ? Colors.Black : Colors.White;
+        onPressed.Color = InkFor(pressed.Color);
         accentText.Color = ContrastColor(custom ?? system.GetColorValue(dark ? UIColorType.AccentLight3 : UIColorType.AccentDark2), surface, 4.5);
     }
+
+    static Color InkFor(Color fillColor) =>
+        ContrastRatio(fillColor, Colors.White) >= ContrastRatio(fillColor, Colors.Black)
+            ? Colors.White
+            : Colors.Black;
 
     static double Brightness(Color color)
     {
@@ -112,13 +117,40 @@ internal sealed class AccentPalette
         return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
     }
 
+    static double ContrastRatio(Color a, Color b)
+    {
+        double la = Brightness(a), lb = Brightness(b);
+        return (Math.Max(la, lb) + .05) / (Math.Min(la, lb) + .05);
+    }
+
+    static Color EnforceFillContrast(Color seed, Color surface)
+    {
+        Color preferredInk = InkFor(seed);
+        if (ContrastRatio(seed, preferredInk) >= 4.5 && ContrastRatio(seed, surface) >= 3.0)
+        {
+            return seed;
+        }
+
+        // Shift toward contrast target until text reaches WCAG AA (>= 4.5:1) and button >= 3.0:1 vs surface.
+        Color primaryTarget = preferredInk == Colors.White ? Colors.Black : Colors.White;
+        for (int i = 1; i <= 40; i++)
+        {
+            var candidate = Blend(seed, primaryTarget, i / 40.0);
+            if (ContrastRatio(candidate, preferredInk) >= 4.5 && ContrastRatio(candidate, surface) >= 3.0)
+            {
+                return candidate;
+            }
+        }
+        return ContrastColor(seed, surface, 4.5);
+    }
+
     static Color ContrastColor(Color color, Color surface, double minimum)
     {
         double background = Brightness(surface);
         Color target = background > .5 ? Colors.Black : Colors.White;
-        for (int i = 0; i <= 20; i++)
+        for (int i = 0; i <= 40; i++)
         {
-            var candidate = Blend(color, target, i / 20.0);
+            var candidate = Blend(color, target, i / 40.0);
             double value = Brightness(candidate);
             if ((Math.Max(value, background) + .05) / (Math.Min(value, background) + .05) >= minimum)
                 return candidate;

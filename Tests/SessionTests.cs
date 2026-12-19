@@ -380,6 +380,56 @@ public sealed class SessionTests
         Assert.True(takeoverProcess.Commands.Single(c => c.Command == "start").Parameters.GetProperty("force_takeover").GetBoolean());
     }
 
+    [Theory]
+    [InlineData("loopback initialization: 0x8889000A")]
+    [InlineData("loopback initialization: 0x8889000a")]
+    [InlineData("loopback initialization: Ok(Err(\"0x8889000A\"))")]
+    public void EngineNoticeTranslatesWasapiExclusiveInUseToChineseDiagnostic(string rawMessage)
+    {
+        var notice = new EngineNotice("engine_error", "", "", rawMessage, Retryable: false);
+        Assert.Contains("独占模式", notice.Detail);
+        Assert.Contains("0x8889000A", notice.Detail);
+        Assert.DoesNotContain("engine_error", notice.Detail);
+    }
+
+    [Theory]
+    [InlineData("0x88890004", "已断开")]
+    [InlineData("0x88890008", "44100 Hz")]
+    [InlineData("0x88890010", "Windows Audio")]
+    [InlineData("0x80070490", "未找到可用")]
+    [InlineData("capture endpoint unavailable: CABLE Input", "找不到指定的采集音频设备")]
+    [InlineData("loopback initialization timed out: channel disconnected", "音频回环初始化超时")]
+    public void EngineNoticeTranslatesKnownWasapiAndLoopbackErrors(string rawMessage, string expectedSnippet)
+    {
+        var notice = new EngineNotice("engine_error", "", "", rawMessage, Retryable: false);
+        Assert.Contains(expectedSnippet, notice.Detail);
+        Assert.DoesNotContain("engine_error", notice.Detail);
+    }
+
+    [Theory]
+    [InlineData("peer closed", "peer closed · 127.0.0.1 · media · engine_error")]
+    [InlineData("timed out", "timed out · 127.0.0.1 · media · engine_error")]
+    public void EngineNoticePreservesExactDetailForUnmappedMessages(string rawMessage, string expectedDetail)
+    {
+        var notice = new EngineNotice("engine_error", "127.0.0.1", "media", rawMessage);
+        Assert.Equal(expectedDetail, notice.Detail);
+    }
+
+    [Fact]
+    public async Task SessionSurfacesFriendlyWasapiHintWhilePreservingRawLastFaultMessage()
+    {
+        var process = new FakeConnection(false);
+        await using var controller = new SessionController(new FakeFactory(process), new FakeAudio(), timing: Fast);
+        await controller.StartAsync(Pod(), Settings());
+        await process.Started.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        const string raw = "loopback initialization: 0x8889000A";
+        process.EmitData(new { @event = "error", code = "engine_error", host = "", channel = "", message = raw, retryable = false });
+        await Until(() => process.Disposed && controller.Snapshot.State == PlaybackState.Error);
+        Assert.Contains("独占模式", controller.Snapshot.Message);
+        Assert.Contains("0x8889000A", controller.Snapshot.Message);
+        Assert.Equal(raw, controller.Snapshot.Diagnostics!.LastFault!.Message);
+    }
+
     private sealed class FakeFactory(params FakeConnection[] processes) : IEngineFactory
     {
         private readonly ConcurrentQueue<FakeConnection> _processes = new(processes);

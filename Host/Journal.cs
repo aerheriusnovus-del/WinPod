@@ -29,6 +29,7 @@ internal sealed class Journal
     public Entry[] Events() => events.Reverse().ToArray();
     public Entry[] Latest() => preview.ToArray();
     public Sample[] Samples() => samples.ToArray();
+    public Sample? LatestSample() => samples.Count > 0 ? samples.Last() : null;
 
     public static string Label(PlaybackState state) => state switch
     {

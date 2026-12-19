@@ -500,7 +500,7 @@ internal sealed class TrayHost : ApplicationContext
             settings.StreamSampleRate,
             pinName,
             details ? journal.Events() : journal.Latest(),
-            details ? journal.Samples() : [],
+            details ? journal.Samples() : journal.LatestSample() is { } latest ? [latest] : [],
             revision + journal.Revision,
             windowHotkey,
             windowHotkeyReady,

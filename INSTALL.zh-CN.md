@@ -1,44 +1,67 @@
-# WinPod 安装与使用指南（Windows 11 x64）
+# WinPod 中文安装指南
 
-## 1. 下载与运行（免安装便携版）
+本文介绍 WinPod 一键安装版（`WinPod-Setup-*-x64.exe`）的安装、更新检查、Windows SmartScreen 放行方法、虚拟声卡下载步骤及彻底卸载方法。
 
-从 [WinPod Releases](https://github.com/aerheriusnovus-del/WinPod/releases/latest) 页面下载 **`WinPod-0.2.0-win-x64.zip`**，右键「全部解压」到任意常用文件夹（以后需要移动位置时，请**整体复制整个文件夹**）。
+---
 
-- **`v0.2.0` 便携版已自包含 .NET 10 与 Windows App SDK 1.8 运行时**，常规 Windows 11 x64 电脑无需再单独安装额外运行库，解压后直接双击 **`WinPod.exe`** 即可启动。
-- *(仅当你是通过源码自行运行未加 `-Portable` 参数构建的精简开发版时，才需要预先安装微软 [Windows App Runtime 1.8 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive)。)*
+## 1. 一键安装版（推荐）
 
-## 2. 选择声卡模式（二选一）
+`WinPod-Setup-x64.exe` 基于自包含便携构建打包，已内置 **.NET 10** 与 **Windows App SDK 1.8** 运行时，双击即可安装并运行，无需再单独安装额外运行库。
 
-### 方案 A：零虚拟声卡直连（免装驱动，开箱即听）
-如果你只想快速体验把电脑声音无线送到 HomePod，**不需要安装任何虚拟声卡**：
-1. 直接双击启动 `WinPod.exe`。
-2. 在「设备」页选择你的 HomePod 点击连接（需要时按屏幕提示输入配对 PIN 码）。
-3. WinPod 会自动开启直连模式，通过物理输出回环采集音频，同时静音电脑本地扬声器；断开或退出时自动恢复电脑原本音量与静音状态。
+- **发布页下载**：[GitHub Releases](https://github.com/aerheriusnovus-del/WinPod/releases)
+- **安装目录**：默认安装到当前用户目录 `%LOCALAPPDATA%\Programs\WinPod`（无需管理员权限即可完成安装与桌面快捷方式创建）。
+- **防重复安装**：运行安装程序时会自动检查本机注册表。若已安装相同或更新版本，会提示阻止重复安装，并直接提供「卸载并重新安装（保留个人配置）」或「取消退出」选项；若已安装旧版本，可选择「先卸载旧版再重装」或「直接覆盖升级」。
+- **内置更新检查**：
+  - 安装程序欢迎页提供 **「检查在线最新版本」** 按钮，可一键核对线上是否已有更新版本；
+  - 安装完成后，在 WinPod **「设置 → 常规 → 关于与更新」** 也可随时点击 **「检查更新」**。
+- **中国大陆网络提示**：如点击检查更新或下载安装包时访问 GitHub 较慢或超时，请开启系统代理或加速器后重试；也可以在确认版本号后直接继续安装当前安装包。
 
-### 方案 B：安装单套 VB-CABLE 驱动（推荐，支持逐程序十段均衡）
-如果你希望解锁 **逐程序十段均衡器（EQ）** 与独立的连接后系统声卡切换，安装 **1 套** VB-CABLE 即可（**不再需要额外安装 Hi-Fi Cable**）：
-1. 前往 [VB-Audio 官网](https://vb-audio.com/Cable/) 下载 **VB-CABLE Virtual Audio Device** Windows 驱动 ZIP 并**全部解压**。
-2. 在解压目录右键以**管理员身份运行** x64 安装程序（`VBCABLE_Setup_x64.exe`），点击 `Install Driver` 并按提示**重启电脑**。
-3. 重启后确认 Windows「设置 → 系统 → 声音 → 更多声音设置 → 播放」里 **`CABLE Input`** 与 **`CABLE In 16ch`** 均处于启用状态（前者用于 HomePod 系统输出，后者由 WinPod 自动复用为逐程序均衡干声通道）。
+---
 
-## 3. 首次连接与常用功能
+## 2. 遇到 Windows SmartScreen 蓝屏拦截怎么办？
 
-1. 确保电脑和 HomePod 位于同一可互访的局域网（如挂了代理 TUN 模式，建议将局域网 IP 段设为直连）。
-2. 打开「设备」页等待扫描，选中你的 HomePod（或点「组合…」把两台独立音箱拼成立体声对，或「添加…」手动填局域网 IPv4 地址），点 **「连接」**。
-3. 播放音乐后可直接用电脑键盘音量键或任务栏调节 HomePod 音量。
-4. 常用快捷键：
-   - **`Ctrl + Alt + H`**：一键连接 / 断开（带托盘闪烁提示与右下角可关闭气泡通知）。
-   - **`Ctrl + Alt + W`**：随时呼出 / 聚焦主窗口。
+由于个人开源发布尚未购买商业代码签名证书，首次运行刚下载的 `WinPod-Setup-*.exe` 或新版 `WinPod.exe` 时，Windows Defender SmartScreen 可能会弹出蓝色提示框 **「Windows 已保护你的电脑」**（Microsoft Defender SmartScreen 阻止了一个无法识别的应用启动）。
 
-## 4. 加载浏览器音画同步伴侣扩展（可选）
+可按以下任意一种方式放行：
 
-压缩包根目录自带 `BrowserExtension` 文件夹，可让 YouTube、Bilibili 等网页视频自动补偿蓝牙/AirPlay 无线延迟实现口型同步：
-1. 在 WinPod「设置 → 音画同步校准与浏览器伴侣」可先点 **「校准…」** 实测并保存音箱延迟，再点 **「扩展目录」** 打开文件夹。
-2. 在 Edge 打开 `edge://extensions`（Chrome 打开 `chrome://extensions`），开启右上角 **「开发人员模式」**。
-3. 点击 **「加载解压缩的扩展」**，选中 `BrowserExtension` 文件夹即可。播放网页视频时建议将扩展固定到工具栏，可用 `Alt + [` / `Alt + ]` 按 `10 ms` 实时微调。
+### 方法一：在拦截弹窗直接放行（最快）
+1. 在蓝底弹窗中找到左侧文字链接 **「更多信息」**（More info）并点击；
+2. 弹窗下方会出现 **「仍要运行」**（Run anyway）按钮，点击即可正常启动安装。
 
-## 5. 常见问题排查
+### 方法二：提前解除文件锁定（适合装给他人或反复运行）
+1. 右键下载好的 `WinPod-Setup-*-x64.exe` → 选择 **「属性」**；
+2. 在「常规」选项卡最下方「安全」一栏，勾选 **「解除锁定」**（Unblock）；
+3. 点击 **「确定」** 保存后，再双击安装包就不会再被拦截。
 
-- **找不到设备或配对失败**：确认系统防火墙未拦截局域网 mDNS/UDP 通信，电脑未处在强隔离的公共 Wi-Fi，可尝试在「设备」页「添加…」输入音箱固定局域网 IPv4 与端口 `7000`。
-- **打开均衡器提示缺少虚拟通道**：检查单套 VB-CABLE 安装后是否已重启电脑，以及 **`CABLE In 16ch`** 是否在 Windows 声音设备列表里被手动禁用。
-- **找不到之前的便携目录配置**：所有用户设置、混音规则与 AirPlay 配对凭据均独立保存在 `%LOCALAPPDATA%\WinPod`，重装或移动程序文件夹不会丢失配对。
+---
+
+## 3. 可选：下载与安装 VB-CABLE 虚拟声卡（国内网络指引）
+
+WinPod 本身支持**免虚拟声卡直连**，不装任何驱动也能直接把 Windows 声音推送到 HomePod。
+
+只有在需要使用 **「混音台 → 逐程序十段均衡器（EQ）」** 时，才需要准备虚拟声卡（若连接 HomePod 时同时切换系统默认输出并开启 EQ，主采集与均衡中转不能共用同一套虚拟声卡驱动，需安装 VB-CABLE + Hi-Fi Cable 两套驱动以避免 `0x8889000A` 占用冲突；若保持免虚拟声卡直连模式，仅安装 1 套基础版 VB-CABLE 即可支持 EQ）。由于 VB-Audio 官方许可限制，WinPod 安装包不直接内置其驱动文件。
+
+### 下载链接
+- **VB-CABLE 官方直链（约 1.3 MB，中国大陆通常可直接下载）**：  
+  [https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip](https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip)
+- **VB-Audio 官网下载页（含 VB-CABLE 与可选的 Hi-Fi Cable & ASIO Bridge）**：  
+  [VB-CABLE 下载页](https://vb-audio.com/Cable/) · [Hi-Fi Cable 下载页](https://vb-audio.com/Cable/#DownloadASIOBridge)
+
+> 在安装向导的「可选组件：VB-CABLE 虚拟声卡」页，或 WinPod「设置 → 音频」里点击 **「获取 VB-CABLE…」** 也可以直接打开上述页面。
+
+### 安装步骤（务必按顺序操作）
+1. **先完整解压**：右键下载得到的 `VBCABLE_Driver_Pack46.zip` →「全部解压缩」到一个普通文件夹。**切勿在压缩包预览窗口里直接双击 exe**，否则会找不到驱动文件报错。
+2. **管理员运行**：在解压后的文件夹里找到 **`VBCABLE_Setup_x64.exe`**，右键选择 **「以管理员身份运行」**。
+3. **安装驱动**：在弹窗中点击右下角 **`Install Driver`**，等待提示安装成功（期间系统声音可能会短暂切换）。如需双虚拟声卡，可按相同方式安装 `HiFiCableAsioBridgeSetup.exe`。
+4. **重启电脑**：**必须重启一次 Windows** 让音频端点完全注册生效；重启后在 WinPod「设置 → 音频 → 默认输出切换」中按需配置并保存即可。
+
+---
+
+## 4. 升级与彻底卸载
+
+- **覆盖升级**：直接运行新版 `WinPod-Setup-*-x64.exe`，安装前会自动优雅退出后台运行中的 `WinPod` 托盘进程并覆盖更新，个人音箱列表、快捷键与均衡器配置均会保留。
+- **卸载程序**：可通过以下任意入口卸载：
+  - Windows **「设置 → 应用 → 已安装的应用」** 中找到 **WinPod** 点击「卸载」；
+  - 开始菜单 **「WinPod → 卸载 WinPod」**；
+  - 安装目录下的 `unins000.exe`。
+- 卸载时会自动退出正在运行的 WinPod、移除对应路径的开机自启项、清理桌面与开始菜单快捷方式；非静默卸载最后一步会询问是否一并删除 `%LOCALAPPDATA%\WinPod` 中的个人配置，可按需选择保留或彻底清除。

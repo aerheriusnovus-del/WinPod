@@ -143,6 +143,24 @@ public sealed record EngineNotice(
     string Message,
     bool? Retryable = null)
 {
+    private static readonly (string Needle, string Hint, string? Tag)[] DiagnosticPatterns =
+    [
+        ("0x8889000A", "音频设备正被其他程序以独占模式占用，请关闭播放器的 WASAPI 独占输出，或在 Windows「声音 → 播放 → 设备属性 → 高级」中取消勾选「允许应用程序独占控制该设备」", "0x8889000A"),
+        ("0x88890004", "采集音频设备已断开、被禁用或参数已变更，请检查输出设备后重试", "0x88890004"),
+        ("0x88890008", "当前音频设备的采样率或声道格式不受支持，请在 Windows 声音属性中切回 44100 Hz 或 48000 Hz 立体声", "0x88890008"),
+        ("0x8889000F", "无法打开所选音频输出端，请确认设备已启用且驱动正常", "0x8889000F"),
+        ("0x88890010", "Windows 音频服务（Windows Audio）未运行，请在系统服务中重启后重试", "0x88890010"),
+        ("0x88890016", "系统音频资源已重置，请稍后重试连接", "0x88890016"),
+        ("0x88890017", "系统音频引擎负载过高导致采集被中断，请关闭高负载音频程序后重连", "0x88890017"),
+        ("0x88890019", "系统拒绝了音频独占访问，请检查音频设备属性设置", "0x88890019"),
+        ("0x80070490", "未找到可用的 Windows 音频播放设备，请检查虚拟声卡或扬声器是否已启用", "0x80070490"),
+        ("0x80070005", "音频采集权限被系统拒绝，请检查 Windows 隐私或安全软件设置", "0x80070005"),
+        ("capture endpoint unavailable", "找不到指定的采集音频设备，请检查虚拟声卡是否已启用或重新选择输出设备", null),
+        ("unsupported capture format", "当前采集设备的声道数、采样率或位深不受支持，请改用 44100 Hz 或 48000 Hz 立体声", null),
+        ("unsupported capture sample type", "当前采集设备的声道数、采样率或位深不受支持，请改用 44100 Hz 或 48000 Hz 立体声", null),
+        ("loopback initialization timed out", "音频回环初始化超时，请重试或在系统服务中重启 Windows Audio 服务", null),
+    ];
+
     public static EngineNotice Parse(JsonElement item) => new(
         item.Text("code", "engine_error"),
         item.Text("host"),
@@ -150,7 +168,40 @@ public sealed record EngineNotice(
         item.Text("message", L.Get("Audio engine error.")),
         item.Boolean("retryable"));
 
-    public string Detail => string.Join(" · ", new[] { Message, Host, Channel, Code }.Where(s => !string.IsNullOrWhiteSpace(s)));
+    /// <summary>Maps common Windows Core Audio HRESULTs and loopback errors to actionable Chinese diagnostics.</summary>
+    public static (string Hint, string? Tag)? Describe(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return null;
+        foreach (var (needle, hint, tag) in DiagnosticPatterns)
+        {
+            if (message.Contains(needle, StringComparison.OrdinalIgnoreCase))
+            {
+                return (hint, tag);
+            }
+        }
+        return null;
+    }
+
+    public string Detail
+    {
+        get
+        {
+            var code = Code;
+            string headline;
+            if (Describe(Message) is { } match)
+            {
+                headline = match.Tag is { Length: > 0 } tag
+                    ? $"{match.Hint}（{tag}）"
+                    : $"{match.Hint}（{Message}）";
+                if (code == "engine_error") code = "";
+            }
+            else
+            {
+                headline = Message;
+            }
+            return string.Join(" · ", new[] { headline, Host, Channel, code }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        }
+    }
 }
 
 public sealed record PlaybackDiagnostics(

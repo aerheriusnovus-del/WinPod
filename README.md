@@ -4,23 +4,25 @@
 
 把 Windows 11 的系统音频或单个应用的音频通过局域网 AirPlay 2 发送到 HomePod，并直接使用键盘音量键和任务栏调节音箱音量。
 
-[下载 v0.2.0 免安装版（Windows x64）](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.2.0/WinPod-0.2.0-win-x64.zip) · [全部 Releases](https://github.com/aerheriusnovus-del/WinPod/releases) · [中文安装指南](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
+[下载 v0.2.1 一键安装版（Windows x64）](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.2.1/WinPod-Setup-0.2.1-x64.exe) · [全部 Releases](https://github.com/aerheriusnovus-del/WinPod/releases) · [中文安装指南（含 SmartScreen 与 VB-CABLE 说明）](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
 
 WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认证、ALAC 编码、PTP 时钟同步与 WASAPI 回环采集；C++ 原生库负责系统输出设备切换、进程回环采集和十段 Biquad 滤波；WinForms 托盘宿主常驻后台管理会话与音量监听（空闲私有内存约 15–17 MiB）；WinUI 3 主窗口按需启动，关闭后不影响后台播放。
 
 ## 安装与运行环境
 
 - **系统要求**：Windows 11 x64（逐程序进程回环采集需要 Windows 内部版本 20348 及以上）。
-- **免安装便携包**：[v0.2.0 Release 压缩包](https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.2.0)使用 `build.ps1 -Portable` 构建，已包含 .NET 10 与 Windows App SDK 1.8 运行时。解压后直接运行 `WinPod.exe`（移动位置时请保留整个文件夹）。
+- **一键安装版（推荐）**：下载 [WinPod-Setup-0.2.1-x64.exe](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.2.1/WinPod-Setup-0.2.1-x64.exe)，已内置 `.NET 10` 与 `Windows App SDK 1.8` 运行时与专用下载图标，自带标准系统卸载程序；安装前会自动检测是否已安装以防止重复安装，提供卸载重装、欢迎页在线版本检查及可选 VB-CABLE 引导。首次运行若遇 Windows SmartScreen 提示「Windows 已保护你的电脑」，点击 **「更多信息 → 仍要运行」**（详细步骤见 [INSTALL.zh-CN.md](INSTALL.zh-CN.md)）。
+- **免安装便携包**：[GitHub Releases](https://github.com/aerheriusnovus-del/WinPod/releases) 也提供便携压缩包（使用 `build.ps1 -Portable` 构建，同样包含完整运行时），解压后直接运行 `WinPod.exe`（移动位置时请保留整个文件夹）。
 - **声卡准备**：
-  - **免虚拟声卡直连**：不安装任何虚拟声卡也能使用。连接时保持 Windows 当前默认输出不变，直接回环采集该物理输出设备，同时将电脑本地扬声器静音；断开或异常退出后恢复原有的音量与静音状态。该模式下系统里如果没有可用的虚拟声卡通道，无法开启逐程序均衡器。
-  - **单套 VB-CABLE（完整功能推荐）**：安装一套基础版 [VB-CABLE](https://vb-audio.com/Cable/) 并重启即可。连接后自动切换系统默认输出到 `CABLE Input`，并用同一驱动自带的 `CABLE In 16ch` 端点承担逐程序均衡的干声中转，不需要额外安装 Hi-Fi Cable（如已安装 Hi-Fi Cable 仍保留兼容回退）。
+  - **免虚拟声卡直连**：不安装任何虚拟声卡也能使用。连接时保持 Windows 当前默认输出不变，直接回环采集该物理输出设备，同时将电脑本地扬声器静音；断开或异常退出后恢复原有的音量与静音状态。
+  - **单套 VB-CABLE + 直连模式（开启逐程序 EQ）**：安装 1 套基础版 [VB-CABLE](https://vb-audio.com/Cable/) 并在「设置 → 音频」保持直连模式（不将默认输出切给 `CABLE Input`），即可把 VB-CABLE 作为独立干声中转启用逐程序十段均衡器。
+  - **双虚拟声卡（默认输出切换 + 逐程序 EQ）**：若希望连接时自动把 Windows 默认输出切到虚拟声卡（如 `CABLE Input`）并同时启用逐程序均衡器，主采集与均衡中转需要两套不同的虚拟声卡驱动（例如 **VB-CABLE + Hi-Fi Cable**），以避免同驱动端口下出现 WASAPI 回环占用冲突（`0x8889000A`）。
 
 ## 主要功能
 
 ### 连接管理与智能避让
 
-- **设备发现与立体声对**：通过 DNS-SD 自动发现局域网内的 HomePod、HomePod mini 及 Apple 家庭已配对立体声组，也支持手动输入 IPv4 地址和端口（默认 `7000`），或在「设备」页将任意两台在线音箱手动组合为立体声对（需要两台成员同时在线方可连接或配对）。
+- **设备发现与立体声对**：通过 DNS-SD 自动发现局域网内的 HomePod、HomePod mini 及 Apple 家庭已配对立体声组，也支持通过「播放」页工具栏的「管理」菜单手动添加 IPv4 设备（默认端口 `7000`）或将任意两台在线音箱组合为立体声对（需要两台成员同时在线方可连接或配对）。
 - **音箱占用检测**：建立流前检查音箱的 mDNS `flags` 与 RTSP `/info` 状态位。若检测到其他设备正在播放，开启「音箱占用自动避让」后会暂停连接并在主窗口询问是否接管，避免直接打断现有播放；本机主动断开后 20 秒内重连不触发该提示。
 - **路由变化自愈**：开启「网络变化后自动重连」时，后台持续监测到目标音箱的本地源 IP 路径变化，切换代理 TUN 或路由器路由恢复后自动重连。
 
@@ -31,7 +33,7 @@ WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认�
 
 ### 声音路由与逐程序十段均衡
 
-- **应用混音台**：在「声音路由」页刷新并选中正在发声的程序，可单独为其指定输出目标（跟随 Windows 默认输出、HomePod 断开时切换回扬声器、电脑扬声器或具体音频端点）及独立音量百分比，支持修改后「即时生效」或「点击应用」。部分应用只在重新打开音频流后响应 Windows 路由策略。
+- **应用混音台**：在「混音台」页刷新并选中正在发声的程序，可单独为其指定输出目标（跟随 Windows 默认输出、HomePod 断开时切换回扬声器、电脑扬声器或具体音频端点）及独立音量百分比，支持修改后「即时生效」或「点击应用」。部分应用只在重新打开音频流后响应 Windows 路由策略。
 - **逐程序均衡器**：支持仅对指定程序的声音做均衡处理，包含平直、低音增强、人声突出、明亮高音、柔和高音、低音收敛 6 组曲线，可在「简易（低音 / 人声 / 高音三段曲线）」与「详细（前置增益 + 32 Hz 至 16 kHz 十段 ±12 dB）」间切换，并提供电平余量提示与一键降前置增益。有实际增益调整的程序在发声时才运行滤波线程。
 
 ### 音画同步校准与浏览器扩展
@@ -42,7 +44,7 @@ WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认�
 ### 后台自动化与界面控制
 
 - **开机与休眠管理**：支持开机静默启动到托盘（`--tray`）、启动发现上次使用的音箱后自动连回（受占用避让规则约束），以及「定时静音自动断开」（连续无声 `1–240` 分钟后自动断开，可限定每日生效时段并支持跨午夜，如 `23:00–07:00`）。
-- **主窗口与快捷键**：WinUI 3 界面采用无边框原生标题栏、侧边导航栏（宽度小于 `820 px` 时自动收起为图标栏）、HomePod 对应型号与配色的展示图，以及深浅色与 6 组预设主题色 / 自定义取色板。全局快捷键默认为 `Ctrl + Alt + H`（连接/断开，带托盘脉冲动画与可开关系统气泡提示）与 `Ctrl + Alt + W`（呼出主窗口），可在「设置」重新录制或清除。
+- **主窗口、更新与快捷键**：WinUI 3 界面采用无边框原生标题栏与 4 页式结构（播放 / 混音台 / 运行记录 / 设置），侧边栏在窄窗口下自动收起为图标栏，展示对应型号配色的 HomePod 实拍图并支持深浅主题切换；「设置 → 常规 → 关于与更新」支持随时检查 GitHub 最新版本。全局快捷键默认为 `Ctrl + Alt + H`（连接/断开，带托盘脉冲动画与可开关系统气泡提示）与 `Ctrl + Alt + W`（呼出主窗口），可在「设置」重新录制或清除。
 - **运行记录**：保留最近 160 条中文事件与 300 个 1 Hz 采样（本地采集到发送 p95、网络反馈 RTT、采集欠载与重传过期计数），支持展示最近五分钟走势图、一键「标记卡顿」及导出 `.txt` 诊断文本。
 
 ## 快捷键与日常入口
@@ -66,6 +68,7 @@ WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认�
 | `UI/` | C# (WinUI 3) | 按需启动的桌面主界面与音画校准弹窗 |
 | `Shared/` | C# | 宿主与 UI 共享的命名管道 IPC 协议及混音数据结构 |
 | `BrowserExtension/` | JavaScript (MV3) | Chrome / Edge 网页视频帧同步扩展 |
+| `Installer/` | Inno Setup 6 | 一键安装 / 卸载脚本及简体中文语言包 |
 | `Tests/` | xUnit / PowerShell | 托管单元测试与基于 UI Automation 的窗口冒烟脚本 |
 
 ## 从源码构建与验证
@@ -79,6 +82,9 @@ pwsh -NoProfile -File .\build.ps1
 # 自包含便携构建（内置 .NET 10 与 Windows App SDK 运行时）
 pwsh -NoProfile -File .\build.ps1 -Portable
 
+# 生成一键安装程序（dist-installer\WinPod-Setup-<Version>-x64.exe，内置便携运行时与卸载程序）
+pwsh -NoProfile -File .\Build-Installer.ps1
+
 # 同时同步桌面快捷方式（仅作用于默认 dist\ 输出目录）
 pwsh -NoProfile -File .\build.ps1 -DesktopShortcut
 ```
@@ -89,7 +95,7 @@ pwsh -NoProfile -File .\build.ps1 -DesktopShortcut
 # Rust 引擎测试（54 项通过，另 1 项 30 分钟本地长跑测试默认忽略）
 cargo test --locked --manifest-path Engine\Cargo.toml
 
-# 托管单元测试（113 项通过）
+# 托管单元测试（140 项通过）
 dotnet test Tests\WinPod.Tests.csproj -c Release
 
 # 宿主管线与 WinUI 3 窗口隔离冒烟测试（需要已登录的 Windows 桌面）
@@ -103,8 +109,8 @@ pwsh -NoProfile -File .\Tests\smoke.ps1 -WithWindow
 **1. 没装虚拟声卡时为什么打开「均衡器」是灰色的？**  
 逐程序均衡需要一个独立的虚拟播放端点作为干声中转输入，避免与 HomePod 采集端点或本地扬声器混叠形成自激回环。如果只使用免虚拟声卡直连且电脑里没有 VB-CABLE，该功能会自动禁用；安装单套 VB-CABLE 后即可启用。
 
-**2. 只装了 VB-CABLE，但仍提示缺少均衡通道怎么办？**  
-WinPod 会优先复用 VB-CABLE 驱动自带的 `CABLE In 16ch` 端点。请在 Windows「设置 → 系统 → 声音 → 更多声音设置 → 播放」中检查 `CABLE In 16ch` 是否被手动禁用。
+**2. 只装了一套 VB-CABLE，为什么均衡器有时仍提示缺少独立通道或出现冲突？**  
+在 Windows WASAPI 下，同一个虚拟声卡驱动的多个端点不能同时一边作为「连接后默认输出采集端」、一边作为「逐程序均衡器回环总线」，否则会引发 `0x8889000A`（设备正被占用）冲突。如需同时使用「切换默认输出」和「逐程序 EQ」，请加装一套独立虚拟声卡（如 VB-CABLE + Hi-Fi Cable）；若只装了一套 VB-CABLE，可在「设置 → 音频」把连接后默认输出改回直连，让 VB-CABLE 专职负责逐程序均衡中转。同时请在 Windows「设置 → 系统 → 声音 → 更多声音设置 → 播放」中确认相关虚拟端点未被禁用。
 
 **3. 切换代理或 TUN 网卡后断连或无法重连怎么办？**  
 WinPod 会监听本地到音箱 IP 的网络路径变化并尝试重连；若代理规则把局域网网段或 mDNS 流量接入隧道，请将局域网 IP 段设为直连。

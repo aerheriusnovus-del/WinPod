@@ -33,18 +33,23 @@ public class StudioRoutingTests
     }
 
     [Fact]
-    public void SingleVbCableWith16Ch_Selects16ChAsAux_WithoutHiFiCable()
+    public void SingleVbCableWith16Ch_BlocksSameDriverConflictWhenStreaming_AllowsInDirectMode()
     {
         var outputs = new[] { Speaker(), Cable2Ch(), Cable16Ch() };
         var endpoints = StudioRouting.SelectEndpoints(outputs, "", "");
 
         Assert.False(endpoints.DirectMode);
         Assert.Equal("cable-2ch", endpoints.Cable);
-        Assert.Equal("cable-16ch", endpoints.Aux);
+        Assert.Null(endpoints.Aux);
         Assert.Equal("spk-1", endpoints.Speaker);
 
-        var eqBus = StudioRouting.ResolveEqBus(outputs, endpoints, "cable-2ch", connected: true, captureOutput: "cable-2ch");
-        Assert.Equal("cable-16ch", eqBus);
+        // Idle on local speaker: same-driver cable may relay to real speaker.
+        var idleEqBus = StudioRouting.ResolveEqBus(outputs, endpoints, "spk-1", connected: false, captureOutput: null);
+        Assert.NotNull(idleEqBus);
+
+        // Streaming via cable-2ch: neither cable-2ch nor same-driver cable-16ch may be used as EQ bus.
+        var streamingEqBus = StudioRouting.ResolveEqBus(outputs, endpoints, "cable-2ch", connected: true, captureOutput: "cable-2ch");
+        Assert.Null(streamingEqBus);
     }
 
     [Fact]
@@ -86,7 +91,7 @@ public class StudioRoutingTests
     }
 
     [Fact]
-    public void HiFiCableFallback_WorksWhen16ChDisabled()
+    public void HiFiCableIsPreferredOverSameDriver16ChWhenCable2ChIsActive()
     {
         var outputs = new[] { Speaker(), Cable2Ch(), HiFiCable() };
         var endpoints = StudioRouting.SelectEndpoints(outputs, "", "");
@@ -94,9 +99,19 @@ public class StudioRoutingTests
         Assert.False(endpoints.DirectMode);
         Assert.Equal("hifi-1", endpoints.Aux);
 
-        var bothOutputs = new[] { Speaker(), Cable2Ch(), HiFiCable(), Cable16Ch() };
+        var bothOutputs = new[] { Speaker(), Cable2Ch(), Cable16Ch(), HiFiCable() };
         var preferredEndpoints = StudioRouting.SelectEndpoints(bothOutputs, "", "");
-        Assert.Equal("cable-16ch", preferredEndpoints.Aux);
+        Assert.Equal("hifi-1", preferredEndpoints.Aux);
+        var eqBus = StudioRouting.ResolveEqBus(bothOutputs, preferredEndpoints, "cable-2ch", connected: true, captureOutput: "cable-2ch");
+        Assert.Equal("hifi-1", eqBus);
+    }
+
+    [Fact]
+    public void Conflicts_DetectsSameDriverVirtualCables_AndAllowsDistinctDrivers()
+    {
+        Assert.True(StudioRouting.Conflicts(Cable2Ch(), Cable16Ch()));
+        Assert.False(StudioRouting.Conflicts(Cable2Ch(), HiFiCable()));
+        Assert.False(StudioRouting.Conflicts(Cable2Ch(), Speaker()));
     }
 
     [Theory]

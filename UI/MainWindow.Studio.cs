@@ -48,6 +48,7 @@ public sealed partial class MainWindow
     string? sendingApp;
     bool waitingToClose;
     Button? recording;
+    double lastNonZeroAppVolume = 100;
 
     static SolidColorBrush Ink(Color c) => new(c);
     static string Db(double gain) => gain.ToString("+0.#;-0.#;0") + " dB";
@@ -74,7 +75,7 @@ public sealed partial class MainWindow
             var slider = new Slider
             {
                 Orientation = Orientation.Vertical,
-                Height = 135,
+                Height = 148,
                 Minimum = -12,
                 Maximum = 12,
                 StepFrequency = .5,
@@ -83,6 +84,7 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(slider, i == 0 ? "前置增益" : labels[i] + " Hz");
             var name = new TextBlock { Text = labels[i], HorizontalAlignment = HorizontalAlignment.Center };
             detailValues[i] = new TextBlock { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center };
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(detailValues[i], FontNumeralAlignment.Tabular);
             stack.Children.Add(detailValues[i]);
             stack.Children.Add(slider);
             stack.Children.Add(name);
@@ -106,8 +108,10 @@ public sealed partial class MainWindow
             Content = label,
             Tag = tag,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            CornerRadius = new CornerRadius(7),
-            Padding = new Thickness(4, 5, 4, 5),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(8, 5, 8, 5),
+            FontSize = 12.5,
             MinWidth = 0
         };
         Grid.SetRow(button, row);
@@ -117,16 +121,62 @@ public sealed partial class MainWindow
         return button;
     }
 
-    void MixTopSizeChanged(object sender, SizeChangedEventArgs e)
+    void MixVolumeHeaderSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (MixOutputCard == null || MixLevelCard == null || e.NewSize.Width < 1) return;
-        bool stack = e.NewSize.Width < 580;
-        Grid.SetRow(MixOutputCard, 0);
-        Grid.SetColumn(MixOutputCard, 0);
-        Grid.SetColumnSpan(MixOutputCard, stack ? 2 : 1);
-        Grid.SetRow(MixLevelCard, stack ? 1 : 0);
-        Grid.SetColumn(MixLevelCard, stack ? 0 : 1);
-        Grid.SetColumnSpan(MixLevelCard, stack ? 2 : 1);
+        if (MixVolumeControlRow == null || AppLevel == null || e.NewSize.Width < 1) return;
+        bool narrow = e.NewSize.Width < 520;
+        Grid.SetRow(MixVolumeControlRow, narrow ? 1 : 0);
+        Grid.SetColumn(MixVolumeControlRow, narrow ? 0 : 1);
+        Grid.SetColumnSpan(MixVolumeControlRow, narrow ? 2 : 1);
+        MixVolumeControlRow.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        AppLevel.Width = narrow ? 160 : 220;
+    }
+
+    void ToggleAppMuteClick(object sender, RoutedEventArgs e)
+    {
+        if (AppLevel.Value > 0)
+        {
+            lastNonZeroAppVolume = AppLevel.Value;
+            AppLevel.Value = 0;
+        }
+        else
+        {
+            AppLevel.Value = lastNonZeroAppVolume > 0 ? lastNonZeroAppVolume : 100;
+        }
+    }
+
+    void RouteOutputHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (RouteOutput == null || e.NewSize.Width < 1) return;
+        bool narrow = e.NewSize.Width < 560;
+        Grid.SetRow(RouteOutput, narrow ? 1 : 0);
+        Grid.SetColumn(RouteOutput, narrow ? 0 : 1);
+        Grid.SetColumnSpan(RouteOutput, narrow ? 2 : 1);
+        RouteOutput.MinWidth = narrow ? 0 : 200;
+        RouteOutput.MaxWidth = narrow ? double.PositiveInfinity : 320;
+        RouteOutput.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+    }
+
+    void TonePresetsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (TonePresets == null || e.NewSize.Width < 1) return;
+        int cols = e.NewSize.Width >= 600 ? 6 : 3;
+        if (TonePresets.ColumnDefinitions.Count != cols)
+        {
+            TonePresets.ColumnDefinitions.Clear();
+            for (int c = 0; c < cols; c++)
+            {
+                TonePresets.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+        }
+        for (int i = 0; i < TonePresets.Children.Count; i++)
+        {
+            if (TonePresets.Children[i] is FrameworkElement el)
+            {
+                Grid.SetRow(el, i / cols);
+                Grid.SetColumn(el, i % cols);
+            }
+        }
     }
 
     void BuildMixControls()
@@ -159,7 +209,7 @@ public sealed partial class MainWindow
         routeReview.Tick += async (_, _) =>
         {
             routeReview.Stop();
-            if (!closed && Navigation.SelectedIndex == 3 && mixWork.IsCompleted)
+            if (!closed && currentPage == AppPage.Mixer && mixWork.IsCompleted)
             {
                 await LoadStudio();
             }
@@ -217,7 +267,7 @@ public sealed partial class MainWindow
             : !rule.Eq.HasEffect
                 ? "均衡器平直"
                 : studio.Auxiliary == null
-                    ? "缺少独立虚拟均衡通道（需启用 CABLE In 16ch 或虚拟声卡）"
+                    ? "缺少独立虚拟均衡通道（需安装第二套虚拟声卡如 Hi-Fi Cable，或在设置中改用免虚拟声卡直连）"
                     : !app.Active
                         ? "均衡器已启用"
                         : app.Actual == studio.Auxiliary
@@ -423,6 +473,7 @@ public sealed partial class MainWindow
     {
         if (studio == null) return;
         var app = AppList.SelectedItem as MixerApp;
+        MixerEmptyCard.Visibility = app == null ? Visibility.Visible : Visibility.Collapsed;
         RuleEditor.Visibility = app == null ? Visibility.Collapsed : Visibility.Visible;
         if (app == null)
         {
@@ -442,7 +493,9 @@ public sealed partial class MainWindow
         RouteOutput.ItemsSource = choices;
         RouteOutput.SelectedItem = choices.Find(x => x.Id == rule.Output) ?? choices[0];
         AppLevel.Value = rule.Volume ?? app.Volume;
-        AppLevel.Header = $"{AppLevel.Value:0}%";
+        if (AppLevel.Value > 0) lastNonZeroAppVolume = AppLevel.Value;
+        AppVolumeValue.Text = $"{AppLevel.Value:0}";
+        AppMuteIcon.Glyph = AppLevel.Value <= 0 ? "\uE74F" : "\uE767";
         EqOn.IsOn = rule.Eq.Enabled;
         EqOn.IsEnabled = studio.Auxiliary != null;
         preamp = rule.Eq.Preamp;
@@ -456,7 +509,9 @@ public sealed partial class MainWindow
 
     void AppVolumeLabel(object sender, RangeBaseValueChangedEventArgs e)
     {
-        ((Slider)sender).Header = $"{e.NewValue:0}%";
+        if (e.NewValue > 0) lastNonZeroAppVolume = e.NewValue;
+        AppVolumeValue.Text = $"{e.NewValue:0}";
+        AppMuteIcon.Glyph = e.NewValue <= 0 ? "\uE74F" : "\uE767";
         OnMixEdited();
     }
 
@@ -543,10 +598,12 @@ public sealed partial class MainWindow
         ToneEdited();
     }
 
-    void EqModeChanged(object sender, SelectionChangedEventArgs e)
+    void EqModeButtonClick(object sender, RoutedEventArgs e)
     {
         if (SimpleEditor == null) return;
-        bool advanced = EqMode.SelectedIndex == 1;
+        bool advanced = (sender as FrameworkElement)?.Tag as string == "detail";
+        EqModeSimple.IsChecked = !advanced;
+        EqModeDetail.IsChecked = advanced;
         SimpleEditor.Visibility = advanced ? Visibility.Collapsed : Visibility.Visible;
         DetailEditor.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -560,7 +617,7 @@ public sealed partial class MainWindow
         toneDrawQueued = DispatcherQueue.TryEnqueue(() =>
         {
             toneDrawQueued = false;
-            if (!closed && ToneGraph.IsLoaded && Navigation.SelectedIndex == 3) DrawTone();
+            if (!closed && ToneGraph.IsLoaded && currentPage == AppPage.Mixer) DrawTone();
         });
     }
 
@@ -571,8 +628,9 @@ public sealed partial class MainWindow
         double h = ToneGraph.Height;
         ToneGraph.Children.Clear();
         bool dark = ToneGraph.ActualTheme == ElementTheme.Dark;
-        var neutral = Ink(dark ? Color.FromArgb(175, 161, 190, 211) : Color.FromArgb(160, 67, 112, 151));
-        var guide = Ink(dark ? Color.FromArgb(100, 173, 185, 195) : Color.FromArgb(105, 111, 125, 141));
+        Color accent = dark ? Color.FromArgb(255, 10, 132, 255) : Color.FromArgb(255, 0, 113, 236);
+        var centerGuide = Ink(dark ? Color.FromArgb(72, 235, 235, 245) : Color.FromArgb(72, 60, 60, 67));
+        var colGuide = Ink(dark ? Color.FromArgb(42, 235, 235, 245) : Color.FromArgb(42, 60, 60, 67));
 
         void Line(double x1, double y1, double x2, double y2, Brush brush, double dash) =>
             ToneGraph.Children.Add(new Line
@@ -582,24 +640,63 @@ public sealed partial class MainWindow
                 Y1 = y1,
                 Y2 = y2,
                 Stroke = brush,
-                StrokeThickness = 1.2,
+                StrokeThickness = 1,
                 StrokeDashArray = new DoubleCollection { dash, 4 }
             });
 
-        Line(0, h / 2, w, h / 2, neutral, 2);
+        double bandHalf = h / 2 - 14;
+        Line(0, h / 2 - bandHalf / 2, w, h / 2 - bandHalf / 2, colGuide, 3);
+        Line(0, h / 2, w, h / 2, centerGuide, 3);
+        Line(0, h / 2 + bandHalf / 2, w, h / 2 + bandHalf / 2, colGuide, 3);
         var points = new Point[3];
-        Color[] colors = dark
-            ? [Color.FromArgb(255, 255, 183, 76), Color.FromArgb(255, 86, 212, 220), Color.FromArgb(255, 245, 208, 85)]
-            : [Color.FromArgb(255, 198, 121, 21), Color.FromArgb(255, 15, 145, 155), Color.FromArgb(255, 183, 139, 24)];
-        var ring = Ink(dark ? Color.FromArgb(255, 40, 41, 43) : Colors.White);
-        var gradient = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 0) };
+        var ring = Ink(dark ? Color.FromArgb(255, 44, 44, 46) : Colors.White);
         for (int i = 0; i < 3; i++)
         {
             double x = w * (1 + 2 * i) / 6;
-            Line(x, 5, x, h - 5, guide, 4);
-            points[i] = new(x, h / 2 - indexes[i].Average(j => bands[j]) * (h / 2 - 13) / 12);
-            gradient.GradientStops.Add(new GradientStop { Color = colors[i], Offset = (1 + 2 * i) / 6.0 });
+            Line(x, 6, x, h - 6, colGuide, 3);
+            points[i] = new(x, h / 2 - indexes[i].Average(j => bands[j]) * bandHalf / 12);
         }
+
+        var axisBrush = Ink(dark ? Color.FromArgb(140, 235, 235, 245) : Color.FromArgb(140, 60, 60, 67));
+        void DbLabel(string text, double top)
+        {
+            var lbl = new TextBlock
+            {
+                Text = text,
+                FontSize = 10,
+                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                Foreground = axisBrush,
+                IsHitTestVisible = false
+            };
+            lbl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(lbl, Math.Max(4, w - lbl.DesiredSize.Width - 4));
+            Canvas.SetTop(lbl, top);
+            ToneGraph.Children.Add(lbl);
+        }
+        DbLabel("+12 dB", 2);
+        DbLabel("0 dB", h / 2 - 14);
+        DbLabel("-12 dB", h - 16);
+
+        // Translucent fill silhouette under the acoustic response curve.
+        var fillFigure = new PathFigure { StartPoint = new(0, h), IsClosed = true };
+        fillFigure.Segments.Add(new LineSegment { Point = new(0, points[0].Y) });
+        fillFigure.Segments.Add(new LineSegment { Point = points[0] });
+        for (int i = 1; i < 3; i++)
+        {
+            var a = points[i - 1];
+            var b = points[i];
+            double mid = (a.X + b.X) / 2;
+            fillFigure.Segments.Add(new BezierSegment { Point1 = new(mid, a.Y), Point2 = new(mid, b.Y), Point3 = b });
+        }
+        fillFigure.Segments.Add(new LineSegment { Point = new(w, points[2].Y) });
+        fillFigure.Segments.Add(new LineSegment { Point = new(w, h) });
+        var fillGeometry = new PathGeometry();
+        fillGeometry.Figures.Add(fillFigure);
+        ToneGraph.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = fillGeometry,
+            Fill = Ink(Color.FromArgb(dark ? (byte)28 : (byte)24, accent.R, accent.G, accent.B))
+        });
 
         var figure = new PathFigure { StartPoint = new(0, points[0].Y) };
         figure.Segments.Add(new LineSegment { Point = points[0] });
@@ -613,12 +710,12 @@ public sealed partial class MainWindow
         figure.Segments.Add(new LineSegment { Point = new(w, points[2].Y) });
         var geometry = new PathGeometry();
         geometry.Figures.Add(figure);
-        ToneGraph.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Stroke = gradient, StrokeThickness = 4 });
+        ToneGraph.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Stroke = Ink(accent), StrokeThickness = 3 });
         for (int i = 0; i < 3; i++)
         {
-            var knob = new Ellipse { Width = 18, Height = 18, Fill = Ink(colors[i]), Stroke = ring, StrokeThickness = 2 };
-            Canvas.SetLeft(knob, points[i].X - 9);
-            Canvas.SetTop(knob, points[i].Y - 9);
+            var knob = new Ellipse { Width = 16, Height = 16, Fill = Ink(accent), Stroke = ring, StrokeThickness = 2 };
+            Canvas.SetLeft(knob, points[i].X - 8);
+            Canvas.SetTop(knob, points[i].Y - 8);
             ToneGraph.Children.Add(knob);
         }
     }

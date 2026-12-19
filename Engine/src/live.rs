@@ -99,10 +99,15 @@ impl Loopback {
                 stop,
                 worker: Some(worker),
             }),
-            result => {
+            Ok(Err(message)) => {
                 stop.store(true, Ordering::Release);
                 let _ = worker.join();
-                anyhow::bail!("loopback initialization: {result:?}");
+                anyhow::bail!("loopback initialization: {message}");
+            }
+            Err(err) => {
+                stop.store(true, Ordering::Release);
+                let _ = worker.join();
+                anyhow::bail!("loopback initialization timed out: {err}");
             }
         }
     }

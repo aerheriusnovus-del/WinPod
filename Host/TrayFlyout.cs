@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using Microsoft.Win32;
 
 namespace WinPod;
 
@@ -9,6 +10,7 @@ internal sealed class TrayMenu : ToolStripDropDown
     readonly Action open, settings, quit;
     TrayPanel? panel;
     int panelDpi;
+    bool panelDark;
 
     public TrayMenu(Func<Panel> readState, Action<Command> run, Action open, Action settings, Action quit)
     {
@@ -26,10 +28,13 @@ internal sealed class TrayMenu : ToolStripDropDown
 
     public void ShowAt(Point anchor)
     {
-        if (panel == null || panelDpi != DeviceDpi)
+        bool darkNow = TrayPanel.IsDarkTheme();
+        BackColor = TrayPanel.Surface;
+        if (panel == null || panelDpi != DeviceDpi || panelDark != darkNow)
         {
             if (Items.Count > 0) Items[0].Dispose();
             panelDpi = DeviceDpi;
+            panelDark = darkNow;
             panel = new TrayPanel(
                 panelDpi,
                 run,
@@ -108,11 +113,36 @@ internal sealed class TrayMenu : ToolStripDropDown
 
 internal sealed class TrayPanel : UserControl
 {
-    internal static Color Surface => SystemInformation.HighContrast ? SystemColors.Menu : Color.FromArgb(236, 236, 239);
-    internal static Color Ink => SystemInformation.HighContrast ? SystemColors.MenuText : Color.FromArgb(30, 31, 36);
-    internal static Color Muted => SystemInformation.HighContrast ? SystemColors.MenuText : Color.FromArgb(99, 102, 113);
-    internal static Color Accent => SystemInformation.HighContrast ? SystemColors.HotTrack : Color.FromArgb(26, 104, 173);
-    internal static Color Track => SystemInformation.HighContrast ? SystemColors.ControlDark : Color.FromArgb(221, 221, 225);
+    internal static bool IsDarkTheme()
+    {
+        if (SystemInformation.HighContrast) return false;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("AppsUseLightTheme") is int v) return v == 0;
+        }
+        catch { }
+        return false;
+    }
+
+    internal static Color Surface => SystemInformation.HighContrast ? SystemColors.Menu
+        : IsDarkTheme() ? Color.FromArgb(32, 32, 34) : Color.FromArgb(245, 245, 247);
+    internal static Color Ink => SystemInformation.HighContrast ? SystemColors.MenuText
+        : IsDarkTheme() ? Color.FromArgb(242, 242, 247) : Color.FromArgb(28, 28, 30);
+    internal static Color Muted => SystemInformation.HighContrast ? SystemColors.MenuText
+        : IsDarkTheme() ? Color.FromArgb(152, 152, 159) : Color.FromArgb(99, 99, 102);
+    internal static Color Accent => SystemInformation.HighContrast ? SystemColors.HotTrack
+        : IsDarkTheme() ? Color.FromArgb(10, 132, 255) : Color.FromArgb(0, 113, 236);
+    internal static Color Track => SystemInformation.HighContrast ? SystemColors.ControlDark
+        : IsDarkTheme() ? Color.FromArgb(44, 44, 46) : Color.FromArgb(229, 229, 234);
+    internal static Color HoverFill => IsDarkTheme() ? Color.FromArgb(54, 54, 58) : Color.FromArgb(230, 231, 235);
+    internal static Color TileFill => SystemInformation.HighContrast ? SystemColors.Menu
+        : IsDarkTheme() ? Color.FromArgb(46, 46, 50) : Color.FromArgb(229, 231, 235);
+    internal static Color BorderLine => SystemInformation.HighContrast ? SystemColors.WindowFrame
+        : IsDarkTheme() ? Color.FromArgb(58, 58, 61) : Color.FromArgb(216, 216, 220);
+    internal static Color ActiveTabFill => IsDarkTheme() ? Color.FromArgb(62, 62, 66) : Color.White;
+    internal static Color SwitchOffTrack => SystemInformation.HighContrast ? SystemColors.ControlDark
+        : IsDarkTheme() ? Color.FromArgb(72, 72, 74) : Color.FromArgb(188, 190, 196);
 
     static readonly (int Ms, string Label, string Glyph)[] Presets =
     [
@@ -265,7 +295,7 @@ internal sealed class TrayPanel : UserControl
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var track = new SolidBrush(Track);
         g.FillRoundedRectangle(track, new Rectangle(D(12), D(44), D(292), D(31)), new Size(D(10), D(10)));
-        using var rule = new Pen(SystemInformation.HighContrast ? SystemColors.WindowFrame : Color.FromArgb(215, 215, 220));
+        using var rule = new Pen(BorderLine);
         g.DrawLine(rule, 1, D(269), Width - 2, D(269));
         g.DrawRoundedRectangle(rule, new Rectangle(0, 0, Width - 1, Height - 1), new Size(D(10), D(10)));
     }
@@ -355,7 +385,7 @@ internal sealed class TrayButton : Button
         Color muted = !Enabled || (hc && lit) ? ink : TrayPanel.Muted;
         if (lit)
         {
-            Color fill = hc ? SystemColors.Highlight : tab && selected ? Color.White : Color.FromArgb(224, 225, 229);
+            Color fill = hc ? SystemColors.Highlight : tab && selected ? TrayPanel.ActiveTabFill : TrayPanel.HoverFill;
             Round(fill, new Rectangle(0, 0, Width - 1, Height - 1), tab ? 8 : 7);
         }
         const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
@@ -379,7 +409,7 @@ internal sealed class TrayButton : Button
             bool tile = kind is TrayButtonKind.Device or TrayButtonKind.Choice;
             int side = D(kind == TrayButtonKind.Device ? 34 : 26);
             var iconBox = new Rectangle(D(8), (Height - side) / 2, side, side);
-            if (tile) Round(hc ? SystemColors.Menu : Color.FromArgb(222, 224, 228), iconBox, 8);
+            if (tile) Round(TrayPanel.TileFill, iconBox, 8);
             TextAt(glyph, symbols, tile && selected && !hc ? TrayPanel.Accent : muted, iconBox, TextFormatFlags.HorizontalCenter);
             int x = tile ? iconBox.Right + D(11) : D(36);
             if (kind == TrayButtonKind.Device)
@@ -403,7 +433,7 @@ internal sealed class TrayButton : Button
                 if (kind == TrayButtonKind.Switch)
                 {
                     var track = new Rectangle(Width - D(44), (Height - D(18)) / 2, D(34), D(18));
-                    Round(selected && Enabled ? TrayPanel.Accent : hc ? SystemColors.ControlDark : Color.FromArgb(188, 190, 196), track, 9);
+                    Round(selected && Enabled ? TrayPanel.Accent : TrayPanel.SwitchOffTrack, track, 9);
                     int knob = D(14), left = selected ? track.Right - knob - D(2) : track.Left + D(2);
                     using var fill = new SolidBrush(hc ? SystemColors.Window : Color.White);
                     g.FillEllipse(fill, left, (Height - knob) / 2, knob, knob);

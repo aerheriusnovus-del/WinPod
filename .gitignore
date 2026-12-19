@@ -1,7 +1,9 @@
-**/bin/
+﻿**/bin/
 **/obj/
 Engine/target/
 dist/
+dist-installer/
+Installer/staging/
 backups/
 
 Native/obj/

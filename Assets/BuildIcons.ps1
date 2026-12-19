@@ -35,6 +35,57 @@ function New-RippleArtwork([Drawing.Bitmap]$master, [bool]$idle) {
     return $art
 }
 
+function New-SetupArtwork([Drawing.Bitmap]$master) {
+    $base = New-RippleArtwork $master $false
+    $art = [Drawing.Bitmap]::new(980, 980, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $graphics = [Drawing.Graphics]::FromImage($art)
+    try {
+        $graphics.SmoothingMode = 'AntiAlias'
+        $graphics.InterpolationMode = 'HighQualityBicubic'
+        $graphics.PixelOffsetMode = 'HighQuality'
+        $graphics.Clear([Drawing.Color]::Transparent)
+        $graphics.DrawImage($base, [Drawing.Rectangle]::new(24, 18, 820, 820))
+
+        $haloBrush = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(255, 248, 250, 252))
+        $haloPen = [Drawing.Pen]::new([Drawing.Color]::FromArgb(32, 15, 23, 42), 6)
+        $badgeRect = [Drawing.RectangleF]::new(560, 560, 374, 374)
+        $badgeBrush = [Drawing.Drawing2D.LinearGradientBrush]::new(
+            $badgeRect,
+            [Drawing.Color]::FromArgb(255, 22, 193, 114),
+            [Drawing.Color]::FromArgb(255, 10, 138, 84),
+            [Drawing.Drawing2D.LinearGradientMode]::Vertical)
+        $arrowPen = [Drawing.Pen]::new([Drawing.Color]::White, 44)
+        $arrowPen.StartCap = 'Round'
+        $arrowPen.EndCap = 'Round'
+        $arrowPen.LineJoin = 'Round'
+        try {
+            $graphics.FillEllipse($haloBrush, 532, 532, 430, 430)
+            $graphics.DrawEllipse($haloPen, 532, 532, 430, 430)
+            $graphics.FillEllipse($badgeBrush, $badgeRect)
+
+            $graphics.DrawLine($arrowPen, 747, 656, 747, 766)
+            $graphics.DrawLines($arrowPen, [Drawing.PointF[]]@(
+                [Drawing.PointF]::new(694, 718),
+                [Drawing.PointF]::new(747, 768),
+                [Drawing.PointF]::new(800, 718)
+            ))
+            $graphics.DrawLine($arrowPen, 678, 834, 816, 834)
+        } finally {
+            $arrowPen.Dispose()
+            $badgeBrush.Dispose()
+            $haloPen.Dispose()
+            $haloBrush.Dispose()
+        }
+        return $art
+    } catch {
+        $art.Dispose()
+        throw
+    } finally {
+        $graphics.Dispose()
+        $base.Dispose()
+    }
+}
+
 function Get-PngFrame([Drawing.Bitmap]$art, [int]$size) {
     $bitmap = [Drawing.Bitmap]::new($size, $size)
     $graphics = [Drawing.Graphics]::FromImage($bitmap)
@@ -85,4 +136,12 @@ try {
             }
         } finally { $art.Dispose() }
     }
+
+    $setupArt = New-SetupArtwork $master
+    try {
+        $setupFrames = foreach ($size in 16, 20, 24, 32, 48, 64, 128, 256) {
+            [pscustomobject]@{ Size = $size; Png = Get-PngFrame $setupArt $size }
+        }
+        Write-Icon (Join-Path $PSScriptRoot 'WinPodSetup.ico') $setupFrames
+    } finally { $setupArt.Dispose() }
 } finally { $master.Dispose() }

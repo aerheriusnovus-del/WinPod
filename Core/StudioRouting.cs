@@ -8,7 +8,8 @@ public sealed record ClassifiedOutput(
     bool IsCable,
     bool IsAuxiliary,
     bool IsSpeaker,
-    bool Is16Ch);
+    bool Is16Ch,
+    string DriverName = "");
 
 public sealed record SelectedEndpoints(string Cable, string Speaker, string? Aux, bool DirectMode);
 
@@ -21,6 +22,17 @@ public static class StudioRouting
         driverName.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase) &&
         driverName.Contains("Cable", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Returns true if two endpoints share the same endpoint ID or the same VB-Audio virtual cable driver wave pin.</summary>
+    public static bool Conflicts(ClassifiedOutput? left, ClassifiedOutput? right)
+    {
+        if (left is null || right is null) return false;
+        if (left.Id == right.Id) return true;
+        return left.IsCable &&
+            right.IsCable &&
+            !string.IsNullOrEmpty(left.DriverName) &&
+            string.Equals(left.DriverName, right.DriverName, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static ClassifiedOutput Classify(AudioDeviceCandidate device)
     {
         bool isVirtualCable = IsVirtualCableDriver(device.DriverName);
@@ -30,7 +42,7 @@ public static class StudioRouting
         bool isSpeaker = !isVirtualCable &&
             (device.FriendlyName.Contains("扬声器") ||
              device.FriendlyName.Contains("Speaker", StringComparison.OrdinalIgnoreCase));
-        return new ClassifiedOutput(device.Id, device.FriendlyName, isVirtualCable, isAuxiliary, isSpeaker, is16Ch);
+        return new ClassifiedOutput(device.Id, device.FriendlyName, isVirtualCable, isAuxiliary, isSpeaker, is16Ch, device.DriverName);
     }
 
     public static SelectedEndpoints SelectEndpoints(
@@ -58,8 +70,12 @@ public static class StudioRouting
             directMode = cable.Length == 0;
         }
 
-        string? aux = outputs.FirstOrDefault(d => d.IsAuxiliary && d.Is16Ch && d.Id != cable && d.Id != speaker)?.Id
-            ?? outputs.FirstOrDefault(d => d.IsAuxiliary && d.Id != cable && d.Id != speaker)?.Id;
+        var cableDevice = cable.Length > 0 ? outputs.FirstOrDefault(d => d.Id == cable) : null;
+        string? aux = outputs.FirstOrDefault(d => d.IsAuxiliary && !d.Is16Ch && d.Id != speaker && !Conflicts(d, cableDevice))?.Id
+            ?? outputs.FirstOrDefault(d => d.IsAuxiliary && d.Id != speaker && !Conflicts(d, cableDevice))?.Id
+            ?? (cableDevice is not null
+                ? outputs.FirstOrDefault(d => d.IsCable && d.Id != speaker && !Conflicts(d, cableDevice))?.Id
+                : null);
 
         return new SelectedEndpoints(cable, speaker, aux, directMode);
     }
@@ -71,11 +87,19 @@ public static class StudioRouting
         bool connected,
         string? captureOutput)
     {
-        bool Usable(string? id) =>
-            !string.IsNullOrEmpty(id) &&
-            id != destinationId &&
-            (!connected || id != captureOutput) &&
-            outputs.Any(d => d.Id == id && d.IsCable);
+        var destDevice = outputs.FirstOrDefault(d => d.Id == destinationId);
+        var captureDevice = !string.IsNullOrEmpty(captureOutput)
+            ? outputs.FirstOrDefault(d => d.Id == captureOutput)
+            : null;
+
+        bool Usable(string? id)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            var candidate = outputs.FirstOrDefault(d => d.Id == id && d.IsCable);
+            if (candidate is null) return false;
+            return !Conflicts(candidate, destDevice) &&
+                (!connected || !Conflicts(candidate, captureDevice));
+        }
 
         if (Usable(endpoints.Aux))
         {
@@ -87,7 +111,7 @@ public static class StudioRouting
         }
         return outputs
             .Where(d => d.IsCable && Usable(d.Id))
-            .OrderByDescending(d => d.IsAuxiliary && d.Is16Ch)
+            .OrderByDescending(d => d.IsAuxiliary && !d.Is16Ch)
             .ThenByDescending(d => d.IsAuxiliary)
             .Select(d => d.Id)
             .FirstOrDefault();

@@ -47,24 +47,28 @@ internal static class SyncCalibratorDialog
             });
         }
 
+        bool dark = theme == ElementTheme.Dark;
+        Color greenSemantic = dark ? Color.FromArgb(255, 48, 209, 88) : Color.FromArgb(255, 36, 138, 61);
+        Color blueSemantic = dark ? Color.FromArgb(255, 10, 132, 255) : Color.FromArgb(255, 0, 113, 236);
+
         var dimDotBrush = new SolidColorBrush(Color.FromArgb(38, 128, 128, 140));
-        var litDotBrush = new SolidColorBrush(Color.FromArgb(245, 47, 200, 160));
+        var litDotBrush = new SolidColorBrush(greenSemantic);
         var pauseDotBrush = new SolidColorBrush(Color.FromArgb(40, 128, 128, 140));
 
         var canvas = new Canvas { Height = 72 };
         var trackBorder = new Border
         {
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(6),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(8),
             Background = new SolidColorBrush(Color.FromArgb(24, 128, 128, 140)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(48, 128, 128, 140)),
             BorderThickness = new Thickness(1),
             Child = canvas
         };
-        var rail = new Rectangle { Height = 3, Fill = new SolidColorBrush(Color.FromArgb(70, 128, 128, 140)), RadiusX = 1.5, RadiusY = 1.5 };
-        var centerLine = new Line { X1 = 200, X2 = 200, Y1 = 8, Y2 = 64, StrokeThickness = 2, Stroke = new SolidColorBrush(Color.FromArgb(140, 47, 174, 148)) };
+        var rail = new Rectangle { Height = 4, Fill = new SolidColorBrush(Color.FromArgb(70, 128, 128, 140)), RadiusX = 2, RadiusY = 2 };
+        var centerLine = new Line { X1 = 200, X2 = 200, Y1 = 8, Y2 = 64, StrokeThickness = 2, Stroke = new SolidColorBrush(Color.FromArgb(140, greenSemantic.R, greenSemantic.G, greenSemantic.B)) };
         var flashDot = new Ellipse { Width = 28, Height = 28, Fill = dimDotBrush };
-        var marker = new Rectangle { Width = 6, Height = 44, RadiusX = 3, RadiusY = 3, Fill = new SolidColorBrush(Color.FromArgb(255, 57, 142, 230)) };
+        var marker = new Rectangle { Width = 6, Height = 44, RadiusX = 3, RadiusY = 3, Fill = new SolidColorBrush(blueSemantic) };
         canvas.Children.Add(rail);
         canvas.Children.Add(centerLine);
         canvas.Children.Add(flashDot);
@@ -72,7 +76,8 @@ internal static class SyncCalibratorDialog
         root.Children.Add(trackBorder);
 
         var readout = new TextBlock { FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-        var toggleBeat = new Button { Content = "暂停节拍", Padding = new Thickness(10, 4, 10, 4) };
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(readout, FontNumeralAlignment.Tabular);
+        var toggleBeat = new Button { Content = "暂停节拍", CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 4, 12, 4) };
         var headerGrid = new Grid();
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -92,14 +97,14 @@ internal static class SyncCalibratorDialog
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, "音画校准偏移毫秒");
         root.Children.Add(slider);
 
-        var stepsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var stepsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (int delta in new[] { -20, -5, 5, 20 })
         {
-            var btn = new Button { Content = delta > 0 ? $"+{delta} ms" : $"{delta} ms", Padding = new Thickness(10, 4, 10, 4) };
+            var btn = new Button { Content = delta > 0 ? $"+{delta} ms" : $"{delta} ms", CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 4, 12, 4) };
             btn.Click += (_, _) => slider.Value = Math.Clamp(offsetMs + delta, 0, 600);
             stepsRow.Children.Add(btn);
         }
-        var followTarget = new Button { Content = $"设为目标 {targetLatencyMs} ms", Padding = new Thickness(10, 4, 10, 4) };
+        var followTarget = new Button { Content = $"设为目标 {targetLatencyMs} ms", CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 4, 12, 4) };
         followTarget.Click += (_, _) => slider.Value = Math.Clamp(targetLatencyMs, 0, 600);
         stepsRow.Children.Add(followTarget);
         root.Children.Add(stepsRow);
@@ -115,10 +120,11 @@ internal static class SyncCalibratorDialog
         var playerLine = new TextBlock
         {
             FontSize = 12,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
         };
-        var copyBtn = new Button { Content = "复制播放器偏移", Padding = new Thickness(10, 4, 10, 4) };
+        var copyBtn = new Button { Content = "复制播放器偏移", CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 4, 12, 4) };
         var exportGrid = new Grid { ColumnSpacing = 8 };
         exportGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         exportGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -129,8 +135,8 @@ internal static class SyncCalibratorDialog
         exportGrid.Children.Add(copyBtn);
         root.Children.Add(new Border
         {
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8, 10, 8),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 8, 12, 8),
             Background = new SolidColorBrush(Color.FromArgb(18, 128, 128, 140)),
             Child = exportGrid
         });
