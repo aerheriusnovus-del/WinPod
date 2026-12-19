@@ -985,7 +985,7 @@ dependencies = [
 
 [[package]]
 name = "winpod-engine"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "alac",
  "alac-encoder",

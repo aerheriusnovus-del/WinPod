@@ -4,11 +4,18 @@
 
 把 Windows 11 的系统音频或单个应用的音频通过局域网 AirPlay 2 发送到 HomePod，并直接使用键盘音量键和任务栏调节音箱音量。
 
-[下载 v0.3.0 一键安装版（Windows x64）](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.0/WinPod-Setup-0.3.0-x64.exe) · [便携 ZIP 版](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.0/WinPod-Portable-0.3.0-x64.zip) · [全部 Releases](https://github.com/aerheriusnovus-del/WinPod/releases) · [中文安装指南](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
+[下载 v0.3.1 一键安装版（Windows x64）](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.1/WinPod-Setup-0.3.1-x64.exe) · [便携 ZIP 版](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.1/WinPod-Portable-0.3.1-x64.zip) · [全部 Releases](https://github.com/aerheriusnovus-del/WinPod/releases) · [中文安装指南](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
 
 WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认证、ALAC 编码、PTP 时钟同步与 WASAPI 回环采集；C++ 原生库负责系统输出设备切换、进程回环采集和十段 Biquad 滤波；WinForms 托盘宿主常驻后台管理会话与音量监听（空闲私有内存约 16 MiB）；WinUI 3 主窗口按需启动，关闭后不影响后台播放。
 
-## v0.3.0 重点更新
+## v0.3.1 更新内容
+
+- **全局调节条支持鼠标滚轮**：主窗口音量（步进 `2`）、目标延迟（步进 `10 ms`）、程序音量（步进 `2`）、简易/详细均衡器（步进 `0.5 dB`）、音画校准偏移滑块（步进 `5 ms`）及托盘弹窗音量条（步进 `2`）均支持悬停滚轮微调，并阻止外层页面误滚动。
+- **窄窗口侧边栏对齐与选中态优化**：修复窄窗（`64 px` 图标栏）模式下 Logo、导航图标、分割线与状态指示点未居中的问题；重新设计 `ListViewItem` 圆角高亮背景、细边框与左侧指示条，图标与文字随悬停/选中联动提亮，宽窄窗口均完整无裁切。
+- **设置页即时生效**：移除底部「保存设置」栏与音频页「保存默认输出」按钮，所有常规、音频、场景开关与下拉选项切换后立即应用并同步宿主状态（含请求合并、轮询保护及失败自动回滚）。
+- **全局字体与字号体系统一**：统一使用 `Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI` 字族与协调的字号层级，移除界面标签与图表坐标轴中的混用等宽字体，数值读数统一采用 `Tabular` 等宽数字对齐。
+
+### v0.3.0 重点更新
 
 - **一键安装版与生命周期加固**：内置 `.NET 10` 与 `Windows App SDK 1.8` 运行时与专用下载图标，支持标准卸载、同版本防重复安装、高版本防降级提醒与欢迎页在线更新检查；卸载旧版延迟到用户确认继续安装后才执行，中途取消不再丢失原安装，退出进程时限定当前用户会话与安装目录并优先通过 IPC 优雅断开恢复音量。
 - **Windows 11 界面与布局焕新**：采用中性深灰三段式桌面布局（播放 / 混音台 / 运行记录），微间距卡片与紧凑音量滑块，侧边栏随窗口宽度自适应折叠，支持深浅主题切换。
@@ -19,8 +26,8 @@ WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认�
 ## 安装与运行环境
 
 - **系统要求**：Windows 11 x64（逐程序进程回环采集需要 Windows 内部版本 20348 及以上）。
-- **一键安装版（推荐）**：下载 [WinPod-Setup-0.3.0-x64.exe](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.0/WinPod-Setup-0.3.0-x64.exe)（同页提供 `.sha256` 与 `SHA256SUMS.txt` 校验），已内置 `.NET 10` 与 `Windows App SDK 1.8` 运行时与专用下载图标，自带标准系统卸载程序；安装前会自动检测已有版本并保留个人配置。首次运行若遇 Windows SmartScreen 提示「Windows 已保护你的电脑」，点击 **「更多信息 → 仍要运行」**（详细步骤见 [INSTALL.zh-CN.md](INSTALL.zh-CN.md)）。
-- **免安装便携包**：下载 [WinPod-Portable-0.3.0-x64.zip](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.0/WinPod-Portable-0.3.0-x64.zip)（使用 `Build-Installer.ps1 -BuildPortableZip` 构建，同样包含完整运行时），完整解压后运行 `WinPod.exe`（移动位置时请保留整个文件夹）。
+- **一键安装版（推荐）**：下载 [WinPod-Setup-0.3.1-x64.exe](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.1/WinPod-Setup-0.3.1-x64.exe)（同页提供 `.sha256` 与 `SHA256SUMS.txt` 校验），已内置 `.NET 10` 与 `Windows App SDK 1.8` 运行时与专用下载图标，自带标准系统卸载程序；安装前会自动检测已有版本并保留个人配置。首次运行若遇 Windows SmartScreen 提示「Windows 已保护你的电脑」，点击 **「更多信息 → 仍要运行」**（详细步骤见 [INSTALL.zh-CN.md](INSTALL.zh-CN.md)）。
+- **免安装便携包**：下载 [WinPod-Portable-0.3.1-x64.zip](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.1/WinPod-Portable-0.3.1-x64.zip)（使用 `Build-Installer.ps1 -BuildPortableZip` 构建，同样包含完整运行时），完整解压后运行 `WinPod.exe`（移动位置时请保留整个文件夹）。
 - **声卡准备**：
   - **免虚拟声卡直连**：不安装任何虚拟声卡也能使用。连接时保持 Windows 当前默认输出不变，直接回环采集该物理输出设备，同时将电脑本地扬声器静音；断开或异常退出后恢复原有的音量与静音状态。
   - **单套 VB-CABLE + 直连模式（开启逐程序 EQ）**：安装 1 套基础版 [VB-CABLE](https://vb-audio.com/Cable/) 并在「设置 → 音频」保持直连模式（不将默认输出切给 `CABLE Input`），即可把 VB-CABLE 作为独立干声中转启用逐程序十段均衡器。

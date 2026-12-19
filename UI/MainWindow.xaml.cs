@@ -21,12 +21,14 @@ namespace WinPod.UI;
 public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
 {
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    readonly DispatcherTimer idleMinutesTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     readonly Windows.UI.ViewManagement.UISettings uiSettings = new();
     static readonly int[] Presets = [120, 180, 240, 300];
     readonly string placement = Path.Combine(Wire.Profile, "window-wide.json");
 
     Panel? panel;
     bool rendering, refreshing, volumeSending, pinDialog, busyDialog, closed;
+    bool optionsSaving, optionsDirty, automationSaving, automationDirty;
     int? pendingVolume;
     long historyRevision = -1;
     string? optionsKey, speakerKey;
@@ -122,6 +124,14 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         SelectPage(Environment.GetCommandLineArgs().Contains("--settings") ? AppPage.Settings : AppPage.Playback);
         BuildEqualizer();
         timer.Tick += async (_, _) => await Refresh();
+        idleMinutesTimer.Tick += (_, _) =>
+        {
+            idleMinutesTimer.Stop();
+            if (!closed && panel != null)
+            {
+                QueueAutomationSave();
+            }
+        };
 
         motion = new WindowMotion(
             WindowNative.GetWindowHandle(this),
@@ -178,7 +188,12 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             closed = true;
             timer.Stop();
             latencyTimer.Stop();
+            idleMinutesTimer.Stop();
             _ = CommitLatency();
+            if (automationDirty && panel != null)
+            {
+                _ = FlushAutomationSaveAsync();
+            }
             RememberPosition();
             motion?.Dispose();
             SavePosition();
@@ -479,7 +494,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             LiveRulesValue.Text = rules.Count > 0 ? string.Join(" · ", rules) : "手动控制";
 
             var optionState = $"{state.Hotkey}/{state.WindowHotkey}/{state.HotkeyReady}/{state.WindowHotkeyReady}/{state.Reconnect}/{state.Standby}/{state.Rate}/{state.HotkeyToast}/{state.AvoidBusy}/{state.AutoGameLatency}/{state.StartAtLogin}/{state.AutoConnect}/{state.IdleDisconnect}/{state.IdleDisconnectMinutes}/{state.IdleScheduleOnly}/{state.IdleStart}/{state.IdleEnd}/{state.CalibratedOffsetMs}";
-            if (optionState != optionsKey)
+            if (!optionsSaving && !optionsDirty && !automationSaving && !automationDirty && optionState != optionsKey)
             {
                 optionsKey = optionState;
                 ShowChords();
@@ -566,7 +581,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             return;
         }
         pendingVolume = (int)Math.Round(e.NewValue);
-        VolumeValue.Text = $"{pendingVolume}%";
+        VolumeValue.Text = $"{pendingVolume}";
         if (volumeSending)
         {
             return;
@@ -589,14 +604,43 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         }
     }
 
+    void GeneralOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (rendering || panel == null) return;
+        QueueGeneralOptionsSave();
+    }
+
+    void GeneralOptionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (rendering || panel == null) return;
+        QueueGeneralOptionsSave();
+    }
+
+    void AutomationOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (rendering || panel == null) return;
+        QueueAutomationSave();
+    }
+
     void IdleOptionsChanged(object sender, RoutedEventArgs e)
     {
-        if (!rendering) SyncIdleScheduleUi();
+        if (rendering) return;
+        SyncIdleScheduleUi();
+        if (panel != null) QueueAutomationSave();
     }
 
     void IdleTimeChanged(object sender, TimePickerValueChangedEventArgs e)
     {
-        if (!rendering) SyncIdleScheduleUi();
+        if (rendering) return;
+        SyncIdleScheduleUi();
+        if (panel != null) QueueAutomationSave();
+    }
+
+    void IdleMinutesChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (rendering || panel == null || !double.IsFinite(args.NewValue)) return;
+        idleMinutesTimer.Stop();
+        idleMinutesTimer.Start();
     }
 
     void SyncIdleScheduleUi()
@@ -614,28 +658,84 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                     : $"每日 {s:hh\\:mm} 至 {e:hh\\:mm} 生效。";
     }
 
-    async void SaveOptions(object sender, RoutedEventArgs e)
+    void QueueGeneralOptionsSave()
     {
-        int flags = 256
-            | (Reconnect.IsOn == true ? 1 : 0)
-            | (Standby.IsOn == true ? 2 : 0)
-            | (HotkeyToast.IsOn == true ? 4 : 0)
-            | (AvoidBusy.IsOn == true ? 8 : 0)
-            | (AutoGameLatency.IsOn == true ? 16 : 0);
-        if (!await Act(new Command("options", Value: flags, Text: Rate.SelectedIndex == 1 ? "48000" : "44100"), false))
+        optionsDirty = true;
+        if (!optionsSaving)
         {
-            return;
+            _ = FlushGeneralOptionsSaveAsync();
         }
-        int minutes = double.IsFinite(IdleMinutes.Value) ? Math.Clamp((int)Math.Round(IdleMinutes.Value), 1, 240) : 15;
-        var payload = new AutomationPayload(
-            StartAtLogin.IsOn,
-            AutoConnect.IsOn,
-            IdleDisconnect.IsOn,
-            minutes,
-            IdleScheduleOnly.IsOn,
-            $"{IdleStartTime.Time:hh\\:mm}",
-            $"{IdleEndTime.Time:hh\\:mm}");
-        await Act(new Command("automation", Text: JsonSerializer.Serialize(payload)));
+    }
+
+    async Task FlushGeneralOptionsSaveAsync()
+    {
+        optionsSaving = true;
+        try
+        {
+            while (optionsDirty && !closed)
+            {
+                optionsDirty = false;
+                int flags = 256
+                    | (Reconnect.IsOn ? 1 : 0)
+                    | (Standby.IsOn ? 2 : 0)
+                    | (HotkeyToast.IsOn ? 4 : 0)
+                    | (AvoidBusy.IsOn ? 8 : 0)
+                    | (AutoGameLatency.IsOn ? 16 : 0);
+                string rate = Rate.SelectedIndex == 1 ? "48000" : "44100";
+                await Act(new Command("options", Value: flags, Text: rate), false);
+            }
+        }
+        finally
+        {
+            optionsSaving = false;
+            if (!closed)
+            {
+                optionsKey = null;
+                await Refresh();
+            }
+        }
+    }
+
+    void QueueAutomationSave()
+    {
+        automationDirty = true;
+        if (!automationSaving)
+        {
+            _ = FlushAutomationSaveAsync();
+        }
+    }
+
+    async Task FlushAutomationSaveAsync()
+    {
+        automationSaving = true;
+        try
+        {
+            while (automationDirty)
+            {
+                automationDirty = false;
+                int minutes = double.IsFinite(IdleMinutes.Value)
+                    ? Math.Clamp((int)Math.Round(IdleMinutes.Value), 1, 240)
+                    : 15;
+                var payload = new AutomationPayload(
+                    StartAtLogin.IsOn,
+                    AutoConnect.IsOn,
+                    IdleDisconnect.IsOn,
+                    minutes,
+                    IdleScheduleOnly.IsOn,
+                    $"{IdleStartTime.Time:hh\\:mm}",
+                    $"{IdleEndTime.Time:hh\\:mm}");
+                await Act(new Command("automation", Text: JsonSerializer.Serialize(payload)), false);
+            }
+        }
+        finally
+        {
+            automationSaving = false;
+            if (!closed)
+            {
+                optionsKey = null;
+                await Refresh();
+            }
+        }
     }
 
     async void CreateStereoPair(object sender, RoutedEventArgs e)
@@ -945,9 +1045,6 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         TabAudio.IsChecked = tab == SettingsTab.Audio;
         TabAutomation.IsChecked = tab == SettingsTab.Automation;
         TabAppearance.IsChecked = tab == SettingsTab.Appearance;
-        SettingsBar.Visibility = currentPage == AppPage.Settings && tab != SettingsTab.Appearance
-            ? Visibility.Visible
-            : Visibility.Collapsed;
         DetailScroll.ChangeView(null, 0, null, true);
         if (tab == SettingsTab.Audio)
         {
@@ -985,7 +1082,6 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         }
         else
         {
-            SettingsBar.Visibility = Visibility.Collapsed;
             if (page == AppPage.Playback && panel != null)
             {
                 ShowRecent(panel);
@@ -1032,9 +1128,34 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         {
             label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         }
+        NavPane.Padding = compact ? new Thickness(8, 4, 8, 12) : new Thickness(12, 4, 12, 12);
+        BrandRow.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        BrandRow.Margin = compact ? new Thickness(0, 4, 0, 4) : new Thickness(8, 4, 4, 4);
+        BrandRow.Spacing = compact ? 0 : 12;
+        foreach (var item in new[] { NavItemPlay, NavItemMixer, NavItemLogs, NavItemSettings })
+        {
+            item.Width = compact ? 44 : double.NaN;
+            item.Height = 38;
+            item.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            item.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            item.Padding = compact ? new Thickness(0) : new Thickness(12, 0, 12, 0);
+        }
+        foreach (var row in new[] { NavRowPlay, NavRowMixer, NavRowLogs, NavRowSettings })
+        {
+            row.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            row.Spacing = compact ? 0 : 12;
+        }
+        NavDivider.Width = compact ? 28 : double.NaN;
+        NavDivider.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        NavDivider.Margin = compact ? new Thickness(0, 2, 0, 2) : new Thickness(8, 2, 8, 2);
+        StatusCard.Width = compact ? 44 : double.NaN;
+        StatusCard.Height = compact ? 36 : double.NaN;
+        StatusCard.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        StatusCard.Padding = compact ? new Thickness(0) : new Thickness(12, 8, 12, 8);
         if (StatusCard.Child is StackPanel statusStack)
         {
             statusStack.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            statusStack.VerticalAlignment = VerticalAlignment.Center;
             statusStack.Spacing = compact ? 0 : 8;
         }
         FitContent(DetailScroll.ActualWidth);
@@ -1074,7 +1195,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         }
         bool compact = e.NewSize.Width < 560;
         var pad = compact ? new Thickness(14, 12, 14, 12) : new Thickness(20, 16, 20, 16);
-        double valueSize = compact ? 20 : 26;
+        double valueSize = compact ? 20 : 24;
         foreach (var card in new[] { KpiCard1, KpiCard2, KpiCard3 })
         {
             card.Padding = pad;
@@ -1164,9 +1285,9 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             {
                 Text = text,
                 FontSize = 11,
-                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
                 Foreground = axisInk
             };
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(lbl, FontNumeralAlignment.Tabular);
             lbl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Canvas.SetLeft(lbl, Math.Max(4, width - lbl.DesiredSize.Width - 2));
             Canvas.SetTop(lbl, y);

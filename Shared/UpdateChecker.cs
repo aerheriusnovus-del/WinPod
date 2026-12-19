@@ -102,7 +102,7 @@ internal static partial class UpdateChecker
             return $"{asmVersion.Major}.{asmVersion.Minor}.{Math.Max(0, asmVersion.Build)}";
         }
 
-        return "0.3.0";
+        return "0.3.1";
     }
 
     internal static SemanticVersion? ParseSemanticVersion(string? raw)

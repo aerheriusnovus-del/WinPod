@@ -56,10 +56,12 @@ public sealed partial class MainWindow
     void BuildEqualizer()
     {
         BuildMixControls();
+        SliderWheelHelper.Attach(AppLevel, 2);
         for (int i = 0; i < 3; i++)
         {
             int k = i;
             var slider = new Slider { Minimum = -12, Maximum = 12, StepFrequency = .5, Header = groups[i] };
+            SliderWheelHelper.Attach(slider, .5);
             slider.ValueChanged += (_, e) => { if (!painting) SetGroup(k, e.NewValue); };
             Grid.SetColumn(slider, i);
             SimpleBands.Children.Add(slider);
@@ -81,9 +83,15 @@ public sealed partial class MainWindow
                 StepFrequency = .5,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
+            SliderWheelHelper.Attach(slider, .5);
             AutomationProperties.SetName(slider, i == 0 ? "前置增益" : labels[i] + " Hz");
-            var name = new TextBlock { Text = labels[i], HorizontalAlignment = HorizontalAlignment.Center };
-            detailValues[i] = new TextBlock { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center };
+            var name = new TextBlock { Text = labels[i], FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
+            detailValues[i] = new TextBlock
+            {
+                Style = (Style)Root.Resources["Subtle"],
+                TextWrapping = TextWrapping.NoWrap,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
             Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(detailValues[i], FontNumeralAlignment.Tabular);
             stack.Children.Add(detailValues[i]);
             stack.Children.Add(slider);
@@ -111,7 +119,7 @@ public sealed partial class MainWindow
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(8, 5, 8, 5),
-            FontSize = 12.5,
+            FontSize = 12,
             MinWidth = 0
         };
         Grid.SetRow(button, row);
@@ -515,14 +523,19 @@ public sealed partial class MainWindow
         OnMixEdited();
     }
 
-    async void SaveOutputs(object sender, RoutedEventArgs e)
+    async void OutputDeviceChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (CableList.SelectedItem is OutputDevice c &&
-            SpeakerList.SelectedItem is OutputDevice s &&
-            await Act(new("route-options", c.Id, Text: s.Id)))
+        if (painting || studio == null || CableList.SelectedItem is not OutputDevice c || SpeakerList.SelectedItem is not OutputDevice s)
         {
-            await LoadStudio();
+            return;
         }
+        if (string.Equals(c.Id, studio.Cable, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(s.Id, studio.Speaker, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        await Act(new("route-options", c.Id, Text: s.Id));
+        await LoadStudio();
     }
 
     void SetGroup(int k, double value)
@@ -663,11 +676,11 @@ public sealed partial class MainWindow
             var lbl = new TextBlock
             {
                 Text = text,
-                FontSize = 10,
-                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                FontSize = 11,
                 Foreground = axisBrush,
                 IsHitTestVisible = false
             };
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(lbl, FontNumeralAlignment.Tabular);
             lbl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Canvas.SetLeft(lbl, Math.Max(4, w - lbl.DesiredSize.Width - 4));
             Canvas.SetTop(lbl, top);

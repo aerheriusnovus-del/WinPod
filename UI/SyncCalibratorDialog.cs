@@ -95,6 +95,7 @@ internal static class SyncCalibratorDialog
             Value = offsetMs
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, "音画校准偏移毫秒");
+        SliderWheelHelper.Attach(slider, 5);
         root.Children.Add(slider);
 
         var stepsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -124,6 +125,7 @@ internal static class SyncCalibratorDialog
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
         };
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(playerLine, FontNumeralAlignment.Tabular);
         var copyBtn = new Button { Content = "复制播放器偏移", CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 4, 12, 4) };
         var exportGrid = new Grid { ColumnSpacing = 8 };
         exportGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

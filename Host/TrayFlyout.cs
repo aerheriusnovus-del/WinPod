@@ -211,6 +211,24 @@ internal sealed class TrayPanel : UserControl
             level.Text = $"{slider.Value}%";
             run(new("volume", Value: slider.Value));
         };
+        slider.MouseWheel += (_, e) =>
+        {
+            if (!slider.Enabled || e.Delta == 0)
+            {
+                return;
+            }
+            if (e is HandledMouseEventArgs handled)
+            {
+                handled.Handled = true;
+            }
+            int next = SliderWheelMath.StepInt(slider.Value, slider.Minimum, slider.Maximum, 2, e.Delta);
+            if (next != slider.Value)
+            {
+                slider.Value = next;
+                level.Text = $"{slider.Value}%";
+                run(new("volume", Value: slider.Value));
+            }
+        };
         mark = Button("标记刚才的卡顿", "\uE7C1", 9, 220, 298, 42, () => { dismiss(); run(new("mark")); });
         playback = [device, volumeIcon, volumeTitle, level, slider, mark];
 

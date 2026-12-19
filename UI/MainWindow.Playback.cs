@@ -124,6 +124,8 @@ public sealed partial class MainWindow
         LatencySlider.AddHandler(UIElement.PointerReleasedEvent, release, true);
         LatencySlider.AddHandler(UIElement.PointerCaptureLostEvent, release, true);
         LatencySlider.AddHandler(UIElement.PointerCanceledEvent, release, true);
+        SliderWheelHelper.Attach(Volume, 2);
+        SliderWheelHelper.Attach(LatencySlider, 10);
     }
 
     Device? PortraitDevice => panel?.Devices.FirstOrDefault(d => panel.Active && d.Id == panel.Current) ?? Selected ?? panel?.LastDevice;
