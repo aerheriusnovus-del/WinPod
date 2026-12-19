@@ -4,15 +4,23 @@
 
 把 Windows 11 的系统音频或单个应用的音频通过局域网 AirPlay 2 发送到 HomePod，并直接使用键盘音量键和任务栏调节音箱音量。
 
-[下载 v0.2.1 一键安装版（Windows x64）](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.2.1/WinPod-Setup-0.2.1-x64.exe) · [全部 Releases](https://github.com/aerheriusnovus-del/WinPod/releases) · [中文安装指南（含 SmartScreen 与 VB-CABLE 说明）](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
+[下载 v0.3.0 一键安装版（Windows x64）](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.0/WinPod-Setup-0.3.0-x64.exe) · [便携 ZIP 版](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.0/WinPod-Portable-0.3.0-x64.zip) · [全部 Releases](https://github.com/aerheriusnovus-del/WinPod/releases) · [中文安装指南](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
 
-WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认证、ALAC 编码、PTP 时钟同步与 WASAPI 回环采集；C++ 原生库负责系统输出设备切换、进程回环采集和十段 Biquad 滤波；WinForms 托盘宿主常驻后台管理会话与音量监听（空闲私有内存约 15–17 MiB）；WinUI 3 主窗口按需启动，关闭后不影响后台播放。
+WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认证、ALAC 编码、PTP 时钟同步与 WASAPI 回环采集；C++ 原生库负责系统输出设备切换、进程回环采集和十段 Biquad 滤波；WinForms 托盘宿主常驻后台管理会话与音量监听（空闲私有内存约 16 MiB）；WinUI 3 主窗口按需启动，关闭后不影响后台播放。
+
+## v0.3.0 重点更新
+
+- **一键安装版与生命周期加固**：内置 `.NET 10` 与 `Windows App SDK 1.8` 运行时与专用下载图标，支持标准卸载、同版本防重复安装、高版本防降级提醒与欢迎页在线更新检查；卸载旧版延迟到用户确认继续安装后才执行，中途取消不再丢失原安装，退出进程时限定当前用户会话与安装目录并优先通过 IPC 优雅断开恢复音量。
+- **Windows 11 界面与布局焕新**：采用中性深灰三段式桌面布局（播放 / 混音台 / 运行记录），微间距卡片与紧凑音量滑块，侧边栏随窗口宽度自适应折叠，支持深浅主题切换。
+- **WASAPI 冲突防护与热插拔恢复**：自动识别并规避同驱动 VB-Audio 虚拟声卡的 `0x8889000A` 回环占用冲突；支持播放设备拔出/禁用后的音量与默认输出回退恢复；Rust 音频引擎补充采集格式边界校验、取消联动与超时防卡死处理，消除编译警告。
+- **浏览器桥接安全与扩展升级**：本地状态接口 `127.0.0.1:47891/status` 严格校验 `Host` 与扩展 Origin（移除通配 CORS `*`），增加请求头大小/行数与并发上限；Chrome / Edge MV3 扩展（`v1.2.0`）修复休眠唤醒回跳 `0 ms`，优化高频弹幕/评论场景下的 DOM 监听与每帧渲染性能。
+- **更新检查与自动化测试体系**：`UpdateChecker` 支持完整 SemVer 2.0 预发布版本排序、HEAD 失败回退 API、限流/草稿提示与可信 URL 校验；新增 `BrowserBridgeTests`、`InstallerTests.ps1` 及 GitHub Actions CI 工作流（含 Native C++ DSP、Rust 短时压测、.NET 单测、安装包与便携包构建及 SHA256 校验）。
 
 ## 安装与运行环境
 
 - **系统要求**：Windows 11 x64（逐程序进程回环采集需要 Windows 内部版本 20348 及以上）。
-- **一键安装版（推荐）**：下载 [WinPod-Setup-0.2.1-x64.exe](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.2.1/WinPod-Setup-0.2.1-x64.exe)，已内置 `.NET 10` 与 `Windows App SDK 1.8` 运行时与专用下载图标，自带标准系统卸载程序；安装前会自动检测是否已安装以防止重复安装，提供卸载重装、欢迎页在线版本检查及可选 VB-CABLE 引导。首次运行若遇 Windows SmartScreen 提示「Windows 已保护你的电脑」，点击 **「更多信息 → 仍要运行」**（详细步骤见 [INSTALL.zh-CN.md](INSTALL.zh-CN.md)）。
-- **免安装便携包**：[GitHub Releases](https://github.com/aerheriusnovus-del/WinPod/releases) 也提供便携压缩包（使用 `build.ps1 -Portable` 构建，同样包含完整运行时），解压后直接运行 `WinPod.exe`（移动位置时请保留整个文件夹）。
+- **一键安装版（推荐）**：下载 [WinPod-Setup-0.3.0-x64.exe](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.0/WinPod-Setup-0.3.0-x64.exe)（同页提供 `.sha256` 与 `SHA256SUMS.txt` 校验），已内置 `.NET 10` 与 `Windows App SDK 1.8` 运行时与专用下载图标，自带标准系统卸载程序；安装前会自动检测已有版本并保留个人配置。首次运行若遇 Windows SmartScreen 提示「Windows 已保护你的电脑」，点击 **「更多信息 → 仍要运行」**（详细步骤见 [INSTALL.zh-CN.md](INSTALL.zh-CN.md)）。
+- **免安装便携包**：下载 [WinPod-Portable-0.3.0-x64.zip](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.3.0/WinPod-Portable-0.3.0-x64.zip)（使用 `Build-Installer.ps1 -BuildPortableZip` 构建，同样包含完整运行时），完整解压后运行 `WinPod.exe`（移动位置时请保留整个文件夹）。
 - **声卡准备**：
   - **免虚拟声卡直连**：不安装任何虚拟声卡也能使用。连接时保持 Windows 当前默认输出不变，直接回环采集该物理输出设备，同时将电脑本地扬声器静音；断开或异常退出后恢复原有的音量与静音状态。
   - **单套 VB-CABLE + 直连模式（开启逐程序 EQ）**：安装 1 套基础版 [VB-CABLE](https://vb-audio.com/Cable/) 并在「设置 → 音频」保持直连模式（不将默认输出切给 `CABLE Input`），即可把 VB-CABLE 作为独立干声中转启用逐程序十段均衡器。
@@ -39,7 +47,7 @@ WinPod 由四个部分组成：Rust 音频引擎负责 HAP/AirPlay 2 配对认�
 ### 音画同步校准与浏览器扩展
 
 - **声学脉冲校准器**：在「播放」或「设置」打开「校准…」，窗口通过连续双缓冲 `winmm` `waveOut`（44.1 kHz 立体声 PCM）输出与视觉方块同步的脉冲节拍，帮助对照音画差值并记录自定义偏移（`0–2000 ms`），同时支持一键复制对应的 PotPlayer 同步偏移值与 mpv `--audio-delay` 参数。
-- **Chrome / Edge 伴侣扩展**：WinPod 宿主在 `http://127.0.0.1:47891/status` 提供只读的本地状态接口。按照 [BrowserExtension/README.md](BrowserExtension/README.md) 加载压缩包内的 `BrowserExtension` 文件夹后，连接 HomePod 播放 YouTube、Bilibili（包括 `<bwp-video>` Shadow DOM 与 WebGL 画面）或常规 HTML5 `<video>` 视频时，扩展会自动读取校准偏移（未校准时跟随目标延迟），通过帧缓冲滞后画面来对齐声音，网页内可用 `Alt + [` / `Alt + ]` 按 `10 ms` 微调。Netflix、Disney+ 等启用硬件 DRM 版权保护的视频无法读取帧数据，扩展会自动跳过。
+- **Chrome / Edge 伴侣扩展**：WinPod 宿主仅在 `127.0.0.1:47891/status` 提供只读的本地状态接口（严格限制 `Host` 头防 DNS 重绑定，仅向浏览器扩展来源 `chrome-extension://` / `extension://` / `moz-extension://` 开放跨域读取，拒绝普通网站访问）。按照 [BrowserExtension/README.md](BrowserExtension/README.md) 加载压缩包内的 `BrowserExtension` 文件夹后，连接 HomePod 播放 YouTube、Bilibili（包括 `<bwp-video>` Shadow DOM 与 WebGL 画面）或常规 HTML5 `<video>` 视频时，扩展会自动读取校准偏移（未校准时跟随目标延迟），通过帧缓冲滞后画面来对齐声音，网页内可用 `Alt + [` / `Alt + ]` 按 `10 ms` 微调。Netflix、Disney+ 等启用硬件 DRM 版权保护的视频无法读取帧数据，扩展会自动跳过。
 
 ### 后台自动化与界面控制
 
@@ -82,27 +90,43 @@ pwsh -NoProfile -File .\build.ps1
 # 自包含便携构建（内置 .NET 10 与 Windows App SDK 运行时）
 pwsh -NoProfile -File .\build.ps1 -Portable
 
-# 生成一键安装程序（dist-installer\WinPod-Setup-<Version>-x64.exe，内置便携运行时与卸载程序）
-pwsh -NoProfile -File .\Build-Installer.ps1
+# 生成一键安装程序与便携 ZIP + SHA256（产物位于 dist-installer\）
+pwsh -NoProfile -File .\Build-Installer.ps1 -BuildPortableZip
 
-# 同时同步桌面快捷方式（仅作用于默认 dist\ 输出目录）
-pwsh -NoProfile -File .\build.ps1 -DesktopShortcut
+# 若通过自定义目录部署后需手动同步桌面「WinPod.lnk」快捷方式
+pwsh -NoProfile -File .\Sync-DesktopShortcut.ps1
 ```
 
-`build.ps1` 还支持 `-SkipNative`、`-SkipEngine` 与 `-Output <目录>`。运行期配置、混音规则与配对资料保存在 `%LOCALAPPDATA%\WinPod`。
+`build.ps1` 还支持 `-SkipNative`、`-SkipEngine` 与 `-Output <目录>`（输出到默认 `dist\` 目录时会自动执行 `Sync-DesktopShortcut.ps1` 校验桌面快捷方式）。运行期配置、混音规则与配对资料保存在 `%LOCALAPPDATA%\WinPod`。
 
 ```powershell
-# Rust 引擎测试（54 项通过，另 1 项 30 分钟本地长跑测试默认忽略）
+# Rust 引擎单测与契约测试
 cargo test --locked --manifest-path Engine\Cargo.toml
 
-# 托管单元测试（140 项通过）
+# Rust 本地回环长跑压测（默认 30 分钟；可用 WINPOD_SOAK_SECONDS 指定短时压测秒数）
+$env:WINPOD_SOAK_SECONDS = '5'
+cargo test --locked --manifest-path Engine\Cargo.toml --test soak -- --ignored --nocapture
+
+# 托管单元测试（Core、UpdateChecker、BrowserBridge、StudioRouting 等）
 dotnet test Tests\WinPod.Tests.csproj -c Release
+
+# 安装包版本一致性、SHA256、脚本静态检查与隔离 IPC 退出校验（CI 中可追加 -RunSandboxInstall）
+pwsh -NoProfile -File .\Tests\InstallerTests.ps1 -StagingDir Installer\staging -RequirePortableZip
 
 # 宿主管线与 WinUI 3 窗口隔离冒烟测试（需要已登录的 Windows 桌面）
 pwsh -NoProfile -File .\Tests\smoke.ps1 -WithWindow
 ```
 
 自动构建配置见 [.github/workflows/windows.yml](.github/workflows/windows.yml)。
+
+## 真机与 HomePod 实机验证清单
+
+以下项目依赖真实 Windows 11 音频硬件、用户交互桌面或局域网 HomePod 实体设备，无法在无外设的 CI 环境中完全覆盖，建议发布前在实机完成一次核验：
+
+1. **真机安装与升级生命周期**：首次双击 `WinPod-Setup-*-x64.exe` 安装、已安装同版本重装提示、取消安装不误删旧版、后台正在串流时触发覆盖升级或卸载（确认安全恢复系统输出与音量）、勾选/取消清理 `%LOCALAPPDATA%\WinPod`。
+2. **HomePod 配对与 AirPlay 2 播放**：PIN 码配对、立体声对双成员同步、设备占用避让与强制接管、断开/异常退出后本地扬声器音量与静音恢复。
+3. **WASAPI 与逐程序 EQ**：拔插/禁用当前播放设备、切换 Windows 默认输出、单套 VB-CABLE 直连 EQ、VB-CABLE + Hi-Fi Cable 双虚拟声卡切换无 `0x8889000A` 冲突。
+4. **网络与浏览器扩展**：切换代理 / TUN 网卡后自动重连、Chrome/Edge 加载 `BrowserExtension` 后在 YouTube / Bilibili / Twitch 验证音画同步与 `Alt + [` / `Alt + ]` 微调及休眠唤醒恢复。
 
 ## 常见问题
 
@@ -119,4 +143,4 @@ WinPod 会监听本地到音箱 IP 的网络路径变化并尝试重连；若代
 
 WinPod 的音频核心与 Rust 引擎源于 [AirFlash](https://github.com/Ding-Kyoma/AirFlash) v0.2.11 的 WindowsMaster 定制分支；逐程序回环采集参考微软 [Application Loopback 示例](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/)，输出设备策略接口参考 [EarTrumpet](https://github.com/File-New-Project/EarTrumpet)。
 
-本项目基于 **GPL-3.0-or-later** 发布：[LICENSE](LICENSE) · [Licenses/LICENSE](Licenses/LICENSE) · [Licenses/ThirdPartyNotices.txt](Licenses/ThirdPartyNotices.txt) · [Licenses/HomePod-images.txt](Licenses/HomePod-images.txt)。HomePod、HomePod mini 与 AirPlay 是 Apple Inc. 的商标。
+本项目基于 **GPL-3.0-or-later** 发布：[Licenses/LICENSE](Licenses/LICENSE) · [Licenses/LICENSE-GPLv3](Licenses/LICENSE-GPLv3) · [Licenses/ThirdPartyNotices.txt](Licenses/ThirdPartyNotices.txt) · [Licenses/HomePod-images.txt](Licenses/HomePod-images.txt)。HomePod、HomePod mini 与 AirPlay 是 Apple Inc. 的商标。

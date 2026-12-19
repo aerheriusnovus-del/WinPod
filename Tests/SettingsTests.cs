@@ -256,5 +256,32 @@ public sealed class SettingsTests
         s.CalibratedOffsetMs = null;
         Assert.Null(s.Validate());
     }
+    [Fact]
+    public void CorruptLockedOrNullCollectionConfigFallsBackSafely()
+    {
+        var directory = NewDirectory(); var path = Path.Combine(directory, "config.json");
+        try
+        {
+            File.WriteAllText(path, """{"schema_version":2,"stereo_groups":null,"manual_receivers":null}""");
+            var nullCollections = new SettingsStore(path).Load();
+            Assert.NotNull(nullCollections.StereoGroups);
+            Assert.NotNull(nullCollections.ManualReceivers);
+
+            File.WriteAllText(path, "{corrupt json");
+            var store = new SettingsStore(path);
+            var fallback = store.Load();
+            Assert.NotNull(store.LoadWarning);
+            Assert.Equal(2, fallback.SchemaVersion);
+
+            using (var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var lockedStore = new SettingsStore(path);
+                var lockedFallback = lockedStore.Load();
+                Assert.NotNull(lockedStore.LoadWarning);
+                Assert.Equal(2, lockedFallback.SchemaVersion);
+            }
+        }
+        finally { Directory.Delete(directory, true); }
+    }
     private static string NewDirectory() { var path = Path.Combine(Path.GetTempPath(), "airplay-tests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(path); return path; }
 }

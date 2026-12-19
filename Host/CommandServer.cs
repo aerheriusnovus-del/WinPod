@@ -69,10 +69,16 @@ internal sealed class CommandServer : IDisposable
 
                 timeout.CancelAfter(TimeSpan.FromSeconds(Wire.Budget(command.Action) + 2));
                 var result = await handle(command).WaitAsync(timeout.Token).ConfigureAwait(false);
-                await output.WriteLineAsync(JsonSerializer.Serialize(result).AsMemory(), timeout.Token).ConfigureAwait(false);
-                if (command.Action == "exit" && result.Error == null)
+                try
                 {
-                    exit();
+                    await output.WriteLineAsync(JsonSerializer.Serialize(result).AsMemory(), timeout.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (command.Action == "exit" && result.Error == null)
+                    {
+                        exit();
+                    }
                 }
             }
         }

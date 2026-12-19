@@ -23,10 +23,21 @@ impl Sender {
             Some("capture_metrics" | "transport_metrics" | "audio_onset"));
         if telemetry {
             // Reserve the remaining slots for commands, faults and volume state.
-            if self.telemetry_pending.fetch_update(Ordering::Relaxed, Ordering::Relaxed,
-                |n| (n < TELEMETRY_LIMIT).then_some(n + 1)).is_err() {
-                self.dropped.fetch_add(1, Ordering::Relaxed);
-                return;
+            let mut cur = self.telemetry_pending.load(Ordering::Relaxed);
+            loop {
+                if cur >= TELEMETRY_LIMIT {
+                    self.dropped.fetch_add(1, Ordering::Relaxed);
+                    return;
+                }
+                match self.telemetry_pending.compare_exchange_weak(
+                    cur,
+                    cur + 1,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                ) {
+                    Ok(_) => break,
+                    Err(actual) => cur = actual,
+                }
             }
             event["ipc_diagnostics_dropped"] = json!(self.dropped.load(Ordering::Relaxed));
             if self.tx.try_send(Message::Event(event, true)).is_err() {

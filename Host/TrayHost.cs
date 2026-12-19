@@ -52,7 +52,7 @@ internal sealed class TrayHost : ApplicationContext
     string? preGameReceiverId, preGameRecMode;
     int? preGameRecMs, preGameTargetLatency;
     bool preGameHadRecEntry, connectAnimPhase, checkingGame, startupAutoConnectPending, idleDisconnecting;
-    DateTime lastOwnDisconnectUtc, lastHotkeyUtc;
+    DateTime lastOwnDisconnectUtc, lastHotkeyUtc, lastRouteRecoverUtc;
     TaskCompletionSource<string?>? pendingPin;
     Process? ui;
     string hotkey, windowHotkey;
@@ -355,9 +355,16 @@ internal sealed class TrayHost : ApplicationContext
                         if (recentHotkey) NotifyHotkey($"{busyReceiver.Name} 正被其他设备播放，已自动避让");
                         else tray.ShowBalloonTip(3000, "WinPod", $"{busyReceiver.Name} 正被其他设备播放，已自动避让", ToolTipIcon.Info);
                     }
-                    else if (recentHotkey)
+                    else
                     {
-                        NotifyHotkey($"连接失败：{state.Message}", ToolTipIcon.Warning);
+                        if (state.Diagnostics?.LastFault?.Retryable == false)
+                        {
+                            wanted = source = null;
+                        }
+                        if (recentHotkey)
+                        {
+                            NotifyHotkey($"连接失败：{state.Message}", ToolTipIcon.Warning);
+                        }
                     }
                     lastHotkeyUtc = default;
                 }
@@ -443,9 +450,14 @@ internal sealed class TrayHost : ApplicationContext
         var next = RouteWatch.Source(state.Receiver.Address);
         if (next == source && state.IsActive) return;
         var changed = next != source;
+        if (!changed && state.State == PlaybackState.Connecting && (DateTime.UtcNow - lastRouteRecoverUtc).TotalMilliseconds < 1500)
+        {
+            return;
+        }
         source = next;
         if (next != null && (changed || state.Diagnostics?.LastFault?.Retryable == true))
         {
+            lastRouteRecoverUtc = DateTime.UtcNow;
             Run(new("recover", wanted, Text: "到音箱的网络路径已恢复或发生变化"));
         }
     }

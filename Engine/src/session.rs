@@ -474,8 +474,9 @@ pub fn run_with_volume(
     let initial_rtp = rand::random::<u32>();
     let rate = options.sample_rate;
     let endpoint = options.capture_endpoint.clone();
+    let init_cancel = cancel.clone();
     let mut loopback_init = LoopbackInit(Some(thread::spawn(move || {
-        crate::live::Loopback::start(endpoint, rate)
+        crate::live::Loopback::start_with_cancel(endpoint, rate, Some(init_cancel))
     })));
     let mut members = Vec::new();
     for peer in &options.peers {

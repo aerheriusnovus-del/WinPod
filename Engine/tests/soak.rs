@@ -42,7 +42,12 @@ fn thirty_minute_local_receivers() {
         Packetizer::new([2; 32], 65530, u32::MAX - 500, 2),
     ];
     let start = Instant::now();
-    let duration = Duration::from_secs(1800);
+    let duration_secs = std::env::var("WINPOD_SOAK_SECONDS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .map(|s| s.max(1))
+        .unwrap_or(1800);
+    let duration = Duration::from_secs(duration_secs);
     let mut packets = 0u64;
     let mut late = 0u128;
     while start.elapsed() < duration {

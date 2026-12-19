@@ -1,5 +1,6 @@
 //! Native loopback -> one resampler -> time-bounded PCM queue.
 use crate::{
+    rtsp::Cancellation,
     rtp::FRAMES,
     wasapi::{Mmcss, qpc_ns},
 };
@@ -54,6 +55,9 @@ struct State {
     metrics: Metrics,
     ages: VecDeque<f64>,
 }
+fn lock_state<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 impl State {
     fn push_frame(&mut self, frame: Frame) {
         if self.frames.len() >= self.capacity {
@@ -63,6 +67,79 @@ impl State {
         self.frames.push_back(frame);
     }
 }
+struct SignalOnDrop(mpsc::SyncSender<()>);
+impl Drop for SignalOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.try_send(());
+    }
+}
+pub(crate) fn validate_capture_format(
+    channels: usize,
+    rate: u32,
+    tag: u16,
+    bits: u16,
+    block_align: usize,
+) -> Result<()> {
+    ensure!(
+        channels > 0 && channels <= 8 && (8000..=192000).contains(&rate),
+        "unsupported capture format"
+    );
+    ensure!(
+        (tag == 3 && bits == 32) || (tag == 1 && [16, 24, 32].contains(&bits)),
+        "unsupported capture sample type"
+    );
+    let min_block_align = channels.saturating_mul(bits as usize / 8);
+    ensure!(block_align >= min_block_align, "unsupported capture block alignment");
+    Ok(())
+}
+fn wait_startup(
+    rx: &mpsc::Receiver<std::result::Result<(), String>>,
+    done_rx: &mpsc::Receiver<()>,
+    stop: &AtomicBool,
+    worker: JoinHandle<()>,
+    cancel: Option<&Cancellation>,
+    timeout: Duration,
+) -> Result<JoinHandle<()>> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if cancel.is_some_and(Cancellation::is_cancelled) {
+            stop.store(true, Ordering::Release);
+            if done_rx.recv_timeout(Duration::from_millis(500)).is_ok() {
+                let _ = worker.join();
+            }
+            return Err(crate::rtsp::WireError::Cancelled.into());
+        }
+        let slice = deadline
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_millis(50));
+        match rx.recv_timeout(slice) {
+            Ok(Ok(())) => return Ok(worker),
+            Ok(Err(message)) => {
+                stop.store(true, Ordering::Release);
+                if done_rx.recv_timeout(Duration::from_millis(500)).is_ok() {
+                    let _ = worker.join();
+                }
+                anyhow::bail!("loopback initialization: {message}");
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if Instant::now() >= deadline {
+                    stop.store(true, Ordering::Release);
+                    if done_rx.recv_timeout(Duration::from_millis(500)).is_ok() {
+                        let _ = worker.join();
+                    }
+                    anyhow::bail!("loopback initialization timed out");
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                stop.store(true, Ordering::Release);
+                if done_rx.recv_timeout(Duration::from_millis(500)).is_ok() {
+                    let _ = worker.join();
+                }
+                anyhow::bail!("loopback initialization worker exited unexpectedly");
+            }
+        }
+    }
+}
 pub struct Loopback {
     state: Arc<Mutex<State>>,
     stop: Arc<AtomicBool>,
@@ -70,6 +147,13 @@ pub struct Loopback {
 }
 impl Loopback {
     pub fn start(endpoint: Option<String>, rate: u32) -> Result<Self> {
+        Self::start_with_cancel(endpoint, rate, None)
+    }
+    pub fn start_with_cancel(
+        endpoint: Option<String>,
+        rate: u32,
+        cancel: Option<Cancellation>,
+    ) -> Result<Self> {
         let capacity = rate as usize * 60 / 1000;
         let target = rate as usize * 20 / 1000;
         let state = Arc::new(Mutex::new(State {
@@ -84,35 +168,33 @@ impl Loopback {
         let child_stop = stop.clone();
         let child_state = state.clone();
         let (tx, rx) = mpsc::sync_channel(1);
+        let (done_tx, done_rx) = mpsc::sync_channel(1);
         let worker = thread::Builder::new()
             .name("wasapi-loopback".into())
             .spawn(move || {
+                let _done = SignalOnDrop(done_tx);
                 if let Err(e) = capture(endpoint, rate, child_stop, &child_state, &tx) {
                     let message = format!("{e:#}");
-                    child_state.lock().unwrap().error = Some(message.clone());
+                    lock_state(&child_state).error = Some(message.clone());
                     let _ = tx.try_send(Err(message));
                 }
             })?;
-        match rx.recv_timeout(Duration::from_secs(3)) {
-            Ok(Ok(())) => Ok(Self {
-                state,
-                stop,
-                worker: Some(worker),
-            }),
-            Ok(Err(message)) => {
-                stop.store(true, Ordering::Release);
-                let _ = worker.join();
-                anyhow::bail!("loopback initialization: {message}");
-            }
-            Err(err) => {
-                stop.store(true, Ordering::Release);
-                let _ = worker.join();
-                anyhow::bail!("loopback initialization timed out: {err}");
-            }
-        }
+        let worker = wait_startup(
+            &rx,
+            &done_rx,
+            &stop,
+            worker,
+            cancel.as_ref(),
+            Duration::from_secs(3),
+        )?;
+        Ok(Self {
+            state,
+            stop,
+            worker: Some(worker),
+        })
     }
     pub fn ready(&self) -> Result<bool> {
-        let s = self.state.lock().unwrap();
+        let s = lock_state(&self.state);
         if let Some(e) = &s.error {
             anyhow::bail!("{e}");
         }
@@ -124,7 +206,7 @@ impl Loopback {
         let mut frames = [Frame { left: 0.0, right: 0.0, qpc: now }; FRAMES];
         let mut underrun = false;
         {
-            let mut s = self.state.lock().unwrap();
+            let mut s = lock_state(&self.state);
             if let Some(e) = &s.error { anyhow::bail!("capture stopped: {e}"); }
             for frame in &mut frames {
                 if let Some(value) = s.frames.pop_front() {
@@ -153,7 +235,7 @@ impl Loopback {
                 out[offset..offset + 2].copy_from_slice(&((value * 32767.0).round() as i16).to_be_bytes());
             }
         }
-        let mut s = self.state.lock().unwrap();
+        let mut s = lock_state(&self.state);
         if let Some(qpc) = last_audio { s.metrics.last_audio_qpc_ns = qpc; }
         s.metrics.max_queue_age_ms = s.metrics.max_queue_age_ms.max(max_age);
         for age in ages {
@@ -173,7 +255,7 @@ impl Loopback {
     }
     /// Restore the capture queue to its normal target after a scheduler stall.
     pub fn discard_stale(&self) {
-        let mut s = self.state.lock().unwrap();
+        let mut s = lock_state(&self.state);
         let cutoff = qpc_ns().saturating_sub(20_000_000);
         while s.frames.front().is_some_and(|frame| frame.qpc < cutoff) || s.frames.len() > s.target {
             s.frames.pop_front();
@@ -182,7 +264,7 @@ impl Loopback {
     }
     pub fn metrics(&self) -> Metrics {
         let (mut metrics, mut ages) = {
-            let s = self.state.lock().unwrap();
+            let s = lock_state(&self.state);
             (s.metrics.clone(), s.ages.iter().copied().collect::<Vec<_>>())
         };
         // Sorting diagnostics must not hold up capture or packet production.
@@ -305,14 +387,10 @@ fn capture(
     });
     unsafe { CoTaskMemFree(Some(pointer.cast())) };
     initialized?;
-    ensure!(
-        channels > 0 && channels <= 8 && (8000..=192000).contains(&rate),
-        "unsupported capture format"
-    );
-    ensure!(
-        (tag == 3 && bits == 32) || (tag == 1 && [16, 24, 32].contains(&bits)),
-        "unsupported capture sample type"
-    );
+    validate_capture_format(channels, rate, tag, bits, spec.nBlockAlign as usize)?;
+    if stop.load(Ordering::Acquire) {
+        return Ok(());
+    }
     unsafe { client.SetEventHandle(event.0) }?;
     let reader: IAudioCaptureClient = unsafe { client.GetService() }?;
     let chunk = (rate / 100) as usize;
@@ -333,9 +411,12 @@ fn capture(
     let mut output = resampler.output_buffer_allocate(true);
     let mut inputs = [VecDeque::<f32>::new(), VecDeque::<f32>::new()];
     let mut input_times = VecDeque::new();
+    if stop.load(Ordering::Acquire) {
+        return Ok(());
+    }
     unsafe { client.Start() }?;
     let _audio = AudioGuard(client);
-    state.lock().unwrap().metrics.input_rate = rate;
+    lock_state(state).metrics.input_rate = rate;
     let _ = ready.send(Ok(()));
     let mut last_packet = Instant::now();
     while !stop.load(Ordering::Acquire) {
@@ -370,12 +451,11 @@ fn capture(
                 input_times.clear();
                 resampler.reset();
             }
+            let frame_bytes = (frames as usize).saturating_mul(spec.nBlockAlign as usize);
             let bytes = if data.is_null() {
                 &[][..]
             } else {
-                unsafe {
-                    std::slice::from_raw_parts(data, frames as usize * spec.nBlockAlign as usize)
-                }
+                unsafe { std::slice::from_raw_parts(data, frame_bytes) }
             };
             for i in 0..frames as usize {
                 for (channel, input) in inputs.iter_mut().enumerate() {
@@ -403,7 +483,7 @@ fn capture(
             }
             unsafe { reader.ReleaseBuffer(frames) }?;
             last_packet = Instant::now();
-            state.lock().unwrap().metrics.capture_frames += frames as u64;
+            lock_state(state).metrics.capture_frames += frames as u64;
             while inputs[0].len() >= chunk {
                 let start = input_times[0];
                 for (buffer, queue) in input.iter_mut().zip(inputs.iter_mut()) {
@@ -413,7 +493,7 @@ fn capture(
                 }
                 input_times.drain(..chunk);
                 let (have, target) = {
-                    let s = state.lock().unwrap();
+                    let s = lock_state(state);
                     (s.frames.len(), s.target)
                 };
                 let correction =
@@ -421,7 +501,7 @@ fn capture(
                 resampler.set_resample_ratio_relative(1.0 + correction, true)?;
                 let (_, output_frames) = resampler.process_into_buffer(&input, &mut output, None)?;
                 let delay = resampler.output_delay() as u64 * 1_000_000_000 / stream_rate as u64;
-                let mut shared = state.lock().unwrap();
+                let mut shared = lock_state(state);
                 for (i, (&left, &right)) in output[0][..output_frames].iter().zip(&output[1][..output_frames]).enumerate() {
                     shared.push_frame(Frame {
                         left,
@@ -543,5 +623,85 @@ mod tests {
         assert_eq!(source.metrics().dropped_frames, (CAPACITY + 100) as u64);
         assert!(source.packet(0.1).unwrap().0.iter().all(|b| *b == 0));
         assert_eq!(source.metrics().underrun_packets, 1);
+    }
+    #[test]
+    fn validate_capture_format_checks_bounds() {
+        assert!(validate_capture_format(2, 48000, 3, 32, 8).is_ok());
+        assert!(validate_capture_format(2, 44100, 1, 16, 4).is_ok());
+        assert!(validate_capture_format(2, 44100, 1, 24, 6).is_ok());
+        assert!(validate_capture_format(8, 192000, 1, 32, 32).is_ok());
+        assert!(validate_capture_format(0, 48000, 3, 32, 8).is_err());
+        assert!(validate_capture_format(9, 48000, 3, 32, 36).is_err());
+        assert!(validate_capture_format(2, 4000, 3, 32, 8).is_err());
+        assert!(validate_capture_format(2, 48000, 3, 16, 4).is_err());
+        assert!(validate_capture_format(2, 48000, 1, 8, 2).is_err());
+        assert!(validate_capture_format(2, 48000, 3, 32, 4).is_err());
+    }
+    #[test]
+    fn wait_startup_does_not_hang_on_stuck_worker_or_cancel() {
+        let stop_stuck = Arc::new(AtomicBool::new(false));
+        let (tx_stuck, rx_stuck) = mpsc::sync_channel::<std::result::Result<(), String>>(1);
+        let (done_tx, done_rx) = mpsc::sync_channel::<()>(1);
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let worker = thread::spawn(move || {
+            let _done = SignalOnDrop(done_tx);
+            let _ = release_rx.recv_timeout(Duration::from_secs(5));
+            drop(tx_stuck);
+        });
+        let started = Instant::now();
+        let res = wait_startup(
+            &rx_stuck,
+            &done_rx,
+            &stop_stuck,
+            worker,
+            None,
+            Duration::from_millis(60),
+        );
+        assert!(res.is_err());
+        assert!(stop_stuck.load(Ordering::Acquire));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let _ = release_tx.send(());
+
+        let stop_cancel = Arc::new(AtomicBool::new(false));
+        let (tx_cancel, rx_cancel) = mpsc::sync_channel::<std::result::Result<(), String>>(1);
+        let (done_tx2, done_rx2) = mpsc::sync_channel::<()>(1);
+        let cancel = Cancellation::default();
+        let cancel_worker = stop_cancel.clone();
+        let worker2 = thread::spawn(move || {
+            let _done = SignalOnDrop(done_tx2);
+            while !cancel_worker.load(Ordering::Acquire) {
+                thread::sleep(Duration::from_millis(10));
+            }
+            drop(tx_cancel);
+        });
+        cancel.cancel();
+        let res2 = wait_startup(
+            &rx_cancel,
+            &done_rx2,
+            &stop_cancel,
+            worker2,
+            Some(&cancel),
+            Duration::from_secs(3),
+        );
+        assert!(res2.is_err());
+        assert!(stop_cancel.load(Ordering::Acquire));
+    }
+    #[test]
+    fn drop_stops_running_worker_cleanly() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let child_stop = stop.clone();
+        let exited = Arc::new(AtomicBool::new(false));
+        let child_exited = exited.clone();
+        let worker = thread::spawn(move || {
+            while !child_stop.load(Ordering::Acquire) {
+                thread::sleep(Duration::from_millis(10));
+            }
+            child_exited.store(true, Ordering::Release);
+        });
+        let mut lb = source();
+        lb.stop = stop;
+        lb.worker = Some(worker);
+        drop(lb);
+        assert!(exited.load(Ordering::Acquire));
     }
 }

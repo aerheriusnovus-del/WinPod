@@ -126,4 +126,22 @@ public class StudioRoutingTests
     {
         Assert.Equal(expected, StudioRouting.IsVirtualCableDriver(driverName));
     }
+
+    [Fact]
+    public void DistinctLetteredVirtualCables_CanRouteCaptureAndEqSimultaneously()
+    {
+        var cableA = StudioRouting.Classify(new("cable-a", "CABLE-A Input", "VB-Audio Cable A"));
+        var cableB = StudioRouting.Classify(new("cable-b", "CABLE-B Input", "VB-Audio Cable B"));
+        var emptyDriver = StudioRouting.Classify(new("spk-2", "HDMI Output", ""));
+        Assert.False(emptyDriver.IsCable);
+        Assert.False(StudioRouting.Conflicts(cableA, cableB));
+
+        var outputs = new[] { Speaker(), cableA, cableB };
+        var endpoints = StudioRouting.SelectEndpoints(outputs, "cable-a", "spk-1");
+        Assert.Equal("cable-a", endpoints.Cable);
+        Assert.Equal("cable-b", endpoints.Aux);
+
+        var eqBus = StudioRouting.ResolveEqBus(outputs, endpoints, "cable-a", connected: true, captureOutput: "cable-a");
+        Assert.Equal("cable-b", eqBus);
+    }
 }

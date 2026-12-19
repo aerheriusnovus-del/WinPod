@@ -57,7 +57,7 @@ public sealed class WindowsDiscovery : IDiscoveryService
         lock (_sync)
         {
             if (_disposed) return;
-            if (_networkKey == selected.Key && selected.Index != 0) return;
+            if (_networkKey == selected.Key && _browsers.Count > 0) return;
             _interfaceIndex = selected.Index;
             _networkKey = selected.Key;
             epoch = ++_epoch;

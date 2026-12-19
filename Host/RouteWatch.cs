@@ -17,8 +17,11 @@ internal sealed class RouteWatch : IDisposable
     IntPtr handle;
     public RouteWatch(Action notify)
     {
-        callback = (_, _, _) => notify();
-        NotifyRouteChange2(0, callback, IntPtr.Zero, false, out handle);
+        callback = (_, _, _) => { try { notify(); } catch { } };
+        if (NotifyRouteChange2(0, callback, IntPtr.Zero, false, out var h) == 0)
+        {
+            handle = h;
+        }
     }
     public static string? Source(string address)
     {
@@ -33,7 +36,8 @@ internal sealed class RouteWatch : IDisposable
     }
     public void Dispose()
     {
-        if (handle != IntPtr.Zero) CancelMibChangeNotify2(handle);
+        var h = Interlocked.Exchange(ref handle, IntPtr.Zero);
+        if (h != IntPtr.Zero) CancelMibChangeNotify2(h);
         GC.KeepAlive(callback);
     }
 }

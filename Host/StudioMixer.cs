@@ -40,10 +40,20 @@ internal sealed class StudioMixer
             settings = File.Exists(Config)
                 ? JsonSerializer.Deserialize<StudioSettings>(File.ReadAllText(Config)) ?? new()
                 : new();
+            settings.Apps = new Dictionary<string, MixRule>(settings.Apps ?? [], StringComparer.OrdinalIgnoreCase);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            File.Copy(Config, Config + ".invalid-" + DateTime.Now.ToString("yyyyMMddHHmmss"), true);
+            try
+            {
+                if (File.Exists(Config))
+                {
+                    File.Copy(Config, Config + ".invalid-" + DateTime.Now.ToString("yyyyMMddHHmmss"), true);
+                }
+            }
+            catch (Exception copyEx) when (copyEx is IOException or UnauthorizedAccessException)
+            {
+            }
             settings = new();
             LoadWarning = "已保留无法读取的混音配置，当前使用默认值。";
         }
@@ -52,9 +62,19 @@ internal sealed class StudioMixer
     static void Write<T>(string path, T value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temp = path + ".new";
-        File.WriteAllText(temp, JsonSerializer.Serialize(value));
-        File.Move(temp, path, true);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(value));
+            File.Move(temp, path, true);
+        }
+        finally
+        {
+            if (File.Exists(temp))
+            {
+                try { File.Delete(temp); } catch (IOException) { }
+            }
+        }
     }
 
     static void Check(int hr) => Marshal.ThrowExceptionForHR(hr);
@@ -175,7 +195,8 @@ internal sealed class StudioMixer
                                 continue;
                             }
                             var name = Path.GetFileNameWithoutExtension(path);
-                            if (name is "winpod-engine" or "WinPod.Window")
+                            if (name.Equals("winpod-engine", StringComparison.OrdinalIgnoreCase) ||
+                                name.Equals("WinPod.Window", StringComparison.OrdinalIgnoreCase))
                             {
                                 continue;
                             }
@@ -362,15 +383,48 @@ internal sealed class StudioMixer
         {
             return;
         }
-        var saved = JsonSerializer.Deserialize<Defaults>(File.ReadAllText(Recovery))!;
+        Defaults? saved;
+        try
+        {
+            saved = JsonSerializer.Deserialize<Defaults>(File.ReadAllText(Recovery));
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            try { File.Copy(Recovery, Recovery + ".invalid-" + DateTime.Now.ToString("yyyyMMddHHmmss"), true); }
+            catch (Exception copyEx) when (copyEx is IOException or UnauthorizedAccessException) { }
+            try { File.Delete(Recovery); } catch (IOException) { }
+            return;
+        }
+        if (saved is null || saved.Previous is null)
+        {
+            try { File.Delete(Recovery); } catch (IOException) { }
+            return;
+        }
+
+        var classified = ClassifyOutputs();
+        string? fallbackSpeaker = classified.FirstOrDefault(d => !d.IsCable && d.IsSpeaker)?.Id
+            ?? classified.FirstOrDefault(d => !d.IsCable)?.Id;
+        bool stillOnVirtual = false;
+
         foreach (var (role, id) in saved.Previous)
         {
-            if (Default(role) == saved.Virtual)
+            if (TryDefault(role) == saved.Virtual)
             {
-                Check(wp_default(id, role));
+                int hr = wp_default(id, role);
+                if (hr < 0 && fallbackSpeaker != null && fallbackSpeaker != id)
+                {
+                    hr = wp_default(fallbackSpeaker, role);
+                }
+                if (hr < 0 && TryDefault(role) == saved.Virtual)
+                {
+                    stillOnVirtual = true;
+                }
             }
         }
-        File.Delete(Recovery);
+        if (!stillOnVirtual || !classified.Any(d => d.Id == saved.Virtual))
+        {
+            try { File.Delete(Recovery); } catch (IOException) { }
+        }
     }
 
     public void Disconnect()

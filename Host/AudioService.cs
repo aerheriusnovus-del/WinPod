@@ -95,7 +95,7 @@ public sealed class AudioService : IAudioService, IWindowsVolumeEndpoint, IAsync
     {
         if (_recovered) return;
         await RecoverAsync().ConfigureAwait(false);
-        _recovered = true;
+        if (!File.Exists(RecoveryPath)) _recovered = true;
     }
     public Task PrepareVolumeAsync(string? endpointId) => RunAsync(() =>
     {
@@ -126,13 +126,31 @@ public sealed class AudioService : IAudioService, IWindowsVolumeEndpoint, IAsync
         if (_originalMute.Count == 0) return;
         using var enumerator = new MMDeviceEnumerator();
         foreach (var (id, previous) in _originalMute.ToArray())
-            try { using var device = enumerator.GetDevice(id); device.AudioEndpointVolume.Mute = previous; _originalMute.Remove(id); }
-            catch (System.Runtime.InteropServices.COMException) { /* Retry when the endpoint returns. */ }
+        {
+            try
+            {
+                using var device = enumerator.GetDevice(id);
+                device.AudioEndpointVolume.Mute = previous;
+            }
+            catch (System.Runtime.InteropServices.COMException error)
+            {
+                AppPaths.Log($"Skipped mute restore for unavailable endpoint {id}: {error.Message}");
+            }
+            finally
+            {
+                _originalMute.Remove(id);
+            }
+        }
     }
     public Task StartAsync(string? endpointId) => RunAsync(() =>
     {
         StopWatching();
-        if (File.Exists(RecoveryPath)) throw new IOException("A previous endpoint still needs volume recovery; reconnect it and restart WinPod.");
+        if (File.Exists(RecoveryPath))
+        {
+            RecoverPreviousSession();
+            if (File.Exists(RecoveryPath))
+                throw new IOException("A previous endpoint still needs volume recovery; reconnect it and restart WinPod.");
+        }
         using var enumerator = new MMDeviceEnumerator();
         var device = endpointId is null ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console) : enumerator.GetDevice(endpointId);
         try
@@ -248,16 +266,30 @@ public sealed class AudioService : IAudioService, IWindowsVolumeEndpoint, IAsync
         if (device is null) return;
         try
         {
-            if (_volumeCallback is not null) device.AudioEndpointVolume.OnVolumeNotification -= _volumeCallback;
+            if (_volumeCallback is not null)
+            {
+                try { device.AudioEndpointVolume.OnVolumeNotification -= _volumeCallback; }
+                catch (System.Runtime.InteropServices.COMException error)
+                {
+                    AppPaths.Log($"Detached volume callback on unavailable endpoint {device.ID}: {error.Message}");
+                }
+            }
             if (_recovery is { } saved)
             {
-                device.AudioEndpointVolume.Mute = true;
-                device.AudioEndpointVolume.MasterVolumeLevelScalar = saved.OriginalScalar;
-                var streamingMute = _originalMute.ContainsKey(device.ID) && !releaseStreamMute;
-                device.AudioEndpointVolume.Mute = streamingMute || saved.OriginalMuted;
+                try
+                {
+                    device.AudioEndpointVolume.Mute = true;
+                    device.AudioEndpointVolume.MasterVolumeLevelScalar = saved.OriginalScalar;
+                    var streamingMute = _originalMute.ContainsKey(device.ID) && !releaseStreamMute;
+                    device.AudioEndpointVolume.Mute = streamingMute || saved.OriginalMuted;
+                    AppPaths.Log($"Windows volume restored: {device.ID}.");
+                }
+                catch (System.Runtime.InteropServices.COMException error)
+                {
+                    AppPaths.Log($"Windows volume restore skipped for unavailable endpoint {device.ID}: {error.Message}");
+                }
                 if (releaseStreamMute) _originalMute.Remove(device.ID);
-                File.Delete(RecoveryPath);
-                AppPaths.Log($"Windows volume restored: {device.ID}.");
+                try { if (File.Exists(RecoveryPath)) File.Delete(RecoveryPath); } catch (IOException) { }
             }
         }
         finally { _volumeCallback = null; _recovery = null; device.Dispose(); }
@@ -265,19 +297,39 @@ public sealed class AudioService : IAudioService, IWindowsVolumeEndpoint, IAsync
     private static void SaveRecovery(VolumeRecovery state)
     {
         Directory.CreateDirectory(AppPaths.DataDirectory);
-        var temp = RecoveryPath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(state));
-        File.Move(temp, RecoveryPath, true);
+        var temp = RecoveryPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(state));
+            File.Move(temp, RecoveryPath, true);
+        }
+        finally
+        {
+            if (File.Exists(temp))
+            {
+                try { File.Delete(temp); } catch (IOException) { }
+            }
+        }
     }
     private static void RecoverPreviousSession()
     {
         if (!File.Exists(RecoveryPath)) return;
         try
         {
-            var saved = JsonSerializer.Deserialize<VolumeRecovery>(File.ReadAllText(RecoveryPath));
-            if (saved is null || !ValidScalar(saved.OriginalScalar) || !ValidScalar(saved.LastScalar) || string.IsNullOrWhiteSpace(saved.EndpointId) ||
-                saved.ProcessId <= 0 || saved.ProcessStartTicks <= 0)
-                throw new InvalidDataException("Invalid Windows volume recovery record.");
+            VolumeRecovery? saved;
+            try
+            {
+                saved = JsonSerializer.Deserialize<VolumeRecovery>(File.ReadAllText(RecoveryPath));
+                if (saved is null || !ValidScalar(saved.OriginalScalar) || !ValidScalar(saved.LastScalar) || string.IsNullOrWhiteSpace(saved.EndpointId) ||
+                    saved.ProcessId <= 0 || saved.ProcessStartTicks <= 0)
+                    throw new InvalidDataException("Invalid Windows volume recovery record.");
+            }
+            catch (Exception parseError) when (parseError is JsonException or InvalidDataException)
+            {
+                AppPaths.Log($"Discarded invalid Windows volume recovery record: {parseError.Message}");
+                try { if (File.Exists(RecoveryPath)) File.Delete(RecoveryPath); } catch (IOException) { }
+                return;
+            }
             try
             {
                 using var owner = Process.GetProcessById(saved.ProcessId);
@@ -286,17 +338,36 @@ public sealed class AudioService : IAudioService, IWindowsVolumeEndpoint, IAsync
             }
             catch (ArgumentException) { }
             using var enumerator = new MMDeviceEnumerator();
-            using var device = enumerator.GetDevice(saved.EndpointId);
-            var volume = device.AudioEndpointVolume;
-            if (Math.Abs(volume.MasterVolumeLevelScalar - saved.LastScalar) < .005f && volume.Mute == saved.LastMuted)
+            MMDevice device;
+            try
             {
-                volume.Mute = true;
-                volume.MasterVolumeLevelScalar = saved.OriginalScalar;
-                volume.Mute = saved.OriginalMuted;
-                AppPaths.Log("Recovered Windows volume after an interrupted custom session.");
+                device = enumerator.GetDevice(saved.EndpointId);
             }
-            else AppPaths.Log("Skipped recovery because Windows volume was changed after the previous session.");
-            File.Delete(RecoveryPath);
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                AppPaths.Log("Skipped recovery because previous Windows audio endpoint no longer exists.");
+                try { if (File.Exists(RecoveryPath)) File.Delete(RecoveryPath); } catch (IOException) { }
+                return;
+            }
+            using (device)
+            {
+                if (device.State != DeviceState.Active)
+                {
+                    AppPaths.Log("Skipped recovery because previous Windows audio endpoint is not active.");
+                    try { if (File.Exists(RecoveryPath)) File.Delete(RecoveryPath); } catch (IOException) { }
+                    return;
+                }
+                var volume = device.AudioEndpointVolume;
+                if (Math.Abs(volume.MasterVolumeLevelScalar - saved.LastScalar) < .005f && volume.Mute == saved.LastMuted)
+                {
+                    volume.Mute = true;
+                    volume.MasterVolumeLevelScalar = saved.OriginalScalar;
+                    volume.Mute = saved.OriginalMuted;
+                    AppPaths.Log("Recovered Windows volume after an interrupted custom session.");
+                }
+                else AppPaths.Log("Skipped recovery because Windows volume was changed after the previous session.");
+            }
+            try { if (File.Exists(RecoveryPath)) File.Delete(RecoveryPath); } catch (IOException) { }
         }
         catch (Exception error) { AppPaths.Log($"Windows volume recovery deferred: {error.Message}"); }
     }

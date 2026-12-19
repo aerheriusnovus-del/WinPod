@@ -22,7 +22,8 @@ let winpodStatus = {
 
 const ports = new Map();
 let pollTimer = null;
-let pollInFlight = false;
+let currentPollPromise = null;
+let hasPolled = false;
 let prefsLoadPromise = null;
 
 function ensurePrefsLoaded() {
@@ -93,42 +94,45 @@ function broadcastState() {
 }
 
 async function pollWinPod() {
-  if (pollInFlight) return;
-  pollInFlight = true;
-  try {
-    await ensurePrefsLoaded();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 900);
+  if (currentPollPromise) return currentPollPromise;
+  currentPollPromise = (async () => {
     try {
-      const resp = await fetch(STATUS_URL, { cache: "no-store", signal: controller.signal });
-      if (!resp.ok) throw new Error("HTTP " + resp.status);
-      const data = await resp.json();
+      await ensurePrefsLoaded();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 900);
+      try {
+        const resp = await fetch(STATUS_URL, { cache: "no-store", signal: controller.signal });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const data = await resp.json();
+        winpodStatus = {
+          online: true,
+          active: Boolean(data.active),
+          status: data.status || "就绪",
+          device: data.device || "",
+          latency_ms: Number(data.latency_ms) || 0,
+          calibrated_offset_ms: data.calibrated_offset_ms ?? null,
+          effective_delay_ms: Number(data.effective_delay_ms) || 0
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
       winpodStatus = {
-        online: true,
-        active: Boolean(data.active),
-        status: data.status || "就绪",
-        device: data.device || "",
-        latency_ms: Number(data.latency_ms) || 0,
-        calibrated_offset_ms: data.calibrated_offset_ms ?? null,
-        effective_delay_ms: Number(data.effective_delay_ms) || 0
+        online: false,
+        active: false,
+        status: "未运行 WinPod",
+        device: "",
+        latency_ms: 0,
+        calibrated_offset_ms: null,
+        effective_delay_ms: 0
       };
     } finally {
-      clearTimeout(timer);
+      hasPolled = true;
+      currentPollPromise = null;
+      broadcastState();
     }
-  } catch {
-    winpodStatus = {
-      online: false,
-      active: false,
-      status: "未运行 WinPod",
-      device: "",
-      latency_ms: 0,
-      calibrated_offset_ms: null,
-      effective_delay_ms: 0
-    };
-  } finally {
-    pollInFlight = false;
-    broadcastState();
-  }
+  })();
+  return currentPollPromise;
 }
 
 function ensurePolling() {
@@ -194,7 +198,10 @@ chrome.runtime.onConnect.addListener((port) => {
       meta.framesDrawn = Number(msg.framesDrawn) || 0;
       meta.kind = typeof msg.kind === "string" ? msg.kind : "";
       meta.drmBlocked = Boolean(msg.drmBlocked);
-      ensurePrefsLoaded().then(() => pushStateToPort(port, meta));
+      ensurePrefsLoaded().then(async () => {
+        if (!hasPolled) await pollWinPod();
+        if (ports.has(port)) pushStateToPort(port, meta);
+      });
     } else if (msg?.type === "telemetry") {
       meta.mediaCount = Number(msg.mediaCount) || 0;
       meta.activeCount = Number(msg.activeCount) || 0;
@@ -211,7 +218,8 @@ chrome.runtime.onConnect.addListener((port) => {
     ensurePolling();
   });
 
-  ensurePrefsLoaded().then(() => {
+  ensurePrefsLoaded().then(async () => {
+    if (!hasPolled) await pollWinPod();
     if (ports.has(port)) {
       pushStateToPort(port, meta);
       ensurePolling();

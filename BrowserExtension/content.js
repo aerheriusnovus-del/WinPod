@@ -4,10 +4,20 @@
 
   let port = null;
   let reconnectTimer = null;
+  let scanTimer = null;
+  let pollInterval = null;
   let desiredDelayMs = 0;
   let hudTimer = null;
   const controllers = new Map();
   const observedRoots = new WeakSet();
+
+  function isExtensionAlive() {
+    try {
+      return typeof chrome !== "undefined" && Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
 
   function showHud(text) {
     let hud = document.getElementById("winpod-sync-hud");
@@ -53,6 +63,9 @@
       this.capturing = false;
       this.hiddenSource = false;
       this.originalOpacity = null;
+      this.originalOpacityPriority = "";
+      this.objectFit = "contain";
+      this.lastBoundsCheck = 0;
       this.lastDrawn = null;
       this.framesDrawn = 0;
       this.captureMode = null;
@@ -141,6 +154,8 @@
       const pRect = parent.getBoundingClientRect();
 
       const vStyle = getComputedStyle(this.el);
+      this.objectFit = vStyle.objectFit || "contain";
+      this.lastBoundsCheck = performance.now();
       this.canvas.style.setProperty("left", `${vRect.left - pRect.left}px`, "important");
       this.canvas.style.setProperty("top", `${vRect.top - pRect.top}px`, "important");
       this.canvas.style.setProperty("width", `${vRect.width}px`, "important");
@@ -160,6 +175,7 @@
     hideOriginalSource() {
       if (this.hiddenSource) return;
       this.originalOpacity = this.el.style.getPropertyValue("opacity");
+      this.originalOpacityPriority = this.el.style.getPropertyPriority("opacity");
       // Keep non-zero opacity (0.001) so Chromium does not treat the video as occluded and throttle frame decoding.
       this.el.style.setProperty("opacity", "0.001", "important");
       this.hiddenSource = true;
@@ -168,7 +184,7 @@
     restoreOriginalSource() {
       if (!this.hiddenSource) return;
       if (this.originalOpacity) {
-        this.el.style.setProperty("opacity", this.originalOpacity);
+        this.el.style.setProperty("opacity", this.originalOpacity, this.originalOpacityPriority || "");
       } else {
         this.el.style.removeProperty("opacity");
       }
@@ -277,7 +293,7 @@
           return;
         }
         this.queue.push({ time: capturedAt, bitmap });
-        const maxQueue = Math.max(80, Math.ceil((this.delayMs / 1000) * 140) + 16);
+        const maxQueue = Math.min(240, Math.max(80, Math.ceil((this.delayMs / 1000) * 240) + 16));
         while (this.queue.length > maxQueue) {
           const evicted = this.queue.shift();
           try { evicted.bitmap.close(); } catch {}
@@ -318,14 +334,17 @@
       this.lastDrawn = current;
 
       this.canvas.style.setProperty("display", "block", "important");
-      this.syncCanvasBounds();
+      const now = performance.now();
+      if (!this.canvas.width || !this.canvas.height || now - this.lastBoundsCheck >= 500) {
+        this.syncCanvasBounds();
+      }
       const cw = this.canvas.width;
       const ch = this.canvas.height;
       const bw = current.bitmap.width;
       const bh = current.bitmap.height;
       if (cw <= 0 || ch <= 0 || bw <= 0 || bh <= 0) return;
 
-      const fit = getComputedStyle(this.el).objectFit;
+      const fit = this.objectFit;
       const scale = fit === "cover" ? Math.max(cw / bw, ch / bh) : Math.min(cw / bw, ch / bh);
       const dw = bw * scale;
       const dh = bh * scale;
@@ -392,7 +411,7 @@
   }
 
   function connectPort() {
-    if (port) return;
+    if (port || !isExtensionAlive()) return;
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
     try {
@@ -409,6 +428,10 @@
       });
       port.onDisconnect.addListener(() => {
         port = null;
+        if (!isExtensionAlive()) {
+          shutdown();
+          return;
+        }
         if (controllers.size > 0 && !reconnectTimer) {
           reconnectTimer = setTimeout(connectPort, 1500);
         }
@@ -419,6 +442,10 @@
   }
 
   function scanMedia() {
+    if (!isExtensionAlive()) {
+      shutdown();
+      return;
+    }
     const found = new Map();
     findMediaTargets(document, found);
 
@@ -444,11 +471,85 @@
     }
   }
 
+  function scheduleScan(delay = 250) {
+    if (scanTimer || !isExtensionAlive()) return;
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      scanMedia();
+    }, delay);
+  }
+
+  function nodeMayContainMedia(node) {
+    if (!node || node.nodeType !== 1) return false;
+    const tag = node.tagName;
+    if (tag === "VIDEO" || tag === "CANVAS" || tag === "BWP-VIDEO") return true;
+    if (node.shadowRoot) return true;
+    if (node.classList?.contains("bpx-player-video-wrap")) return true;
+    return Boolean(node.querySelector?.("video, canvas, bwp-video, .bpx-player-video-wrap"));
+  }
+
   function observeRoot(root) {
     if (!root || observedRoots.has(root)) return;
     observedRoots.add(root);
-    const observer = new MutationObserver(() => scanMedia());
+    const observer = new MutationObserver((mutations) => {
+      let relevant = false;
+      for (const m of mutations) {
+        for (const removed of m.removedNodes) {
+          if (controllers.has(removed) || nodeMayContainMedia(removed)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+        for (const added of m.addedNodes) {
+          if (nodeMayContainMedia(added)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+      }
+      if (relevant) scheduleScan(200);
+    });
     observer.observe(root, { childList: true, subtree: true });
+  }
+
+  function syncAllBounds() {
+    for (const ctrl of controllers.values()) {
+      if (ctrl.active) ctrl.syncCanvasBounds();
+    }
+  }
+
+  function shutdown() {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    clearTimeout(scanTimer);
+    scanTimer = null;
+    if (pollInterval) {
+      clearInterval(pollInterval);
+      pollInterval = null;
+    }
+    for (const ctrl of controllers.values()) {
+      ctrl.destroy();
+    }
+    controllers.clear();
+    if (port) {
+      try { port.disconnect(); } catch {}
+      port = null;
+    }
+  }
+
+  function ensurePollLoop() {
+    if (pollInterval || !isExtensionAlive()) return;
+    pollInterval = setInterval(() => {
+      if (!isExtensionAlive()) {
+        shutdown();
+        return;
+      }
+      if (document.hidden) return;
+      scanMedia();
+      if (port && controllers.size > 0) notifyTelemetry();
+    }, 1500);
   }
 
   document.addEventListener("visibilitychange", () => {
@@ -456,8 +557,18 @@
       ctrl.syncState();
     }
   });
+  window.addEventListener("resize", syncAllBounds);
+  document.addEventListener("fullscreenchange", syncAllBounds);
+  window.addEventListener("pagehide", shutdown);
+  window.addEventListener("pageshow", () => {
+    if (isExtensionAlive()) {
+      scanMedia();
+      ensurePollLoop();
+    }
+  });
 
   window.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || !isExtensionAlive()) return;
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.code !== "BracketLeft" && e.code !== "BracketRight") return;
     if (e.target && (/^(INPUT|TEXTAREA|SELECT)$/i.test(e.target.tagName) || e.target.isContentEditable)) return;
@@ -474,8 +585,5 @@
 
   observeRoot(document.documentElement);
   scanMedia();
-  setInterval(() => {
-    scanMedia();
-    if (port && controllers.size > 0) notifyTelemetry();
-  }, 1500);
+  ensurePollLoop();
 })();

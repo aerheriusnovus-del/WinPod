@@ -27,7 +27,7 @@ impl Clock {
             origin: Instant::now(),
             epoch_ns: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or(Duration::ZERO)
                 .as_nanos() as u64,
         }
     }

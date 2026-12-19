@@ -18,7 +18,13 @@ let state = null;
 
 function send(message) {
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage(message, (resp) => resolve(resp));
+    chrome.runtime.sendMessage(message, (resp) => {
+      if (chrome.runtime.lastError) {
+        resolve(null);
+        return;
+      }
+      resolve(resp);
+    });
   });
 }
 
@@ -84,7 +90,7 @@ function render(resp) {
 
 async function savePatch(patch) {
   const resp = await send({ type: "update-prefs", prefs: patch, host: currentHost });
-  render({ ...state, ...resp });
+  if (resp) render({ ...state, ...resp });
 }
 
 enabledToggle.addEventListener("change", () => savePatch({ enabled: enabledToggle.checked }));

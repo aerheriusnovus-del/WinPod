@@ -147,12 +147,19 @@ struct Relay {
         HANDLE waits[] = { stop.h, capEvent.h, outEvent.h };
 
         for (;;) {
-            auto reason = WaitForMultipleObjects(3, waits, FALSE, INFINITE);
+            auto reason = WaitForMultipleObjects(3, waits, FALSE, 2000);
             if (reason == WAIT_OBJECT_0) {
                 break;
             }
             if (reason == WAIT_FAILED) {
                 throw HRESULT_FROM_WIN32(GetLastError());
+            }
+            if (reason == WAIT_TIMEOUT) {
+                UINT32 probeFrames = 0;
+                check(cap->GetNextPacketSize(&probeFrames));
+                UINT32 probePadding = 0;
+                check(render->GetCurrentPadding(&probePadding));
+                continue;
             }
 
             if (changed.exchange(false)) {
@@ -171,7 +178,7 @@ struct Relay {
                 DWORD packetFlags = 0;
                 check(cap->GetBuffer(&data, &frames, &packetFlags, nullptr, nullptr));
                 auto input = reinterpret_cast<const float*>(data);
-                bool silent = (packetFlags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
+                bool silent = !data || (packetFlags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
                 for (unsigned i = 0; i < frames; ++i) {
                     auto frame = eq.process(silent ? 0.0 : input[2 * i], silent ? 0.0 : input[2 * i + 1]);
                     drift.push(frame);
@@ -240,10 +247,16 @@ extern "C" __declspec(dllexport) HRESULT wp_eq_start(DWORD pid, const wchar_t* d
 }
 
 extern "C" __declspec(dllexport) void wp_eq_set(Relay* relay, const double* gains) {
+    if (!relay || !gains) {
+        return;
+    }
     relay->update(gains);
 }
 
 extern "C" __declspec(dllexport) HRESULT wp_eq_status(Relay* relay) {
+    if (!relay) {
+        return E_INVALIDARG;
+    }
     return relay->status;
 }
 

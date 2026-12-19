@@ -27,9 +27,16 @@ internal sealed record AppearancePreferences
             var saved = JsonSerializer.Deserialize<AppearancePreferences>(File.ReadAllText(FilePath));
             return saved is { Devices: not null } ? saved : new();
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            File.Copy(FilePath, FilePath + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"));
+            try
+            {
+                if (File.Exists(FilePath))
+                    File.Copy(FilePath, FilePath + ".invalid-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"), true);
+            }
+            catch (Exception copyEx) when (copyEx is IOException or UnauthorizedAccessException)
+            {
+            }
             return new();
         }
     }

@@ -1,5 +1,17 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "0.2.1"
+  #define AppVersion "0.3.0"
+#endif
+#define DashPos Pos("-", AppVersion)
+#define CleanNumeric AppVersion
+#if DashPos > 0
+  #define CleanNumeric Copy(CleanNumeric, 1, DashPos - 1)
+#endif
+#define PlusPos Pos("+", CleanNumeric)
+#if PlusPos > 0
+  #define CleanNumeric Copy(CleanNumeric, 1, PlusPos - 1)
+#endif
+#ifndef NumericVersion
+  #define NumericVersion CleanNumeric
 #endif
 #ifndef StagingDir
   #define StagingDir "..\dist"
@@ -16,7 +28,7 @@ AppId={{B4E7A2D6-8F1C-4A3E-9C5B-6D2F8E1A7C40}
 AppName=WinPod
 AppVersion={#AppVersion}
 AppVerName=WinPod {#AppVersion}
-VersionInfoVersion={#AppVersion}.0
+VersionInfoVersion={#NumericVersion}.0
 AppPublisher=WinPod
 AppPublisherURL=https://github.com/aerheriusnovus-del/WinPod
 AppSupportURL=https://github.com/aerheriusnovus-del/WinPod/releases
@@ -65,6 +77,8 @@ var
   CheckUpdateBtn: TNewButton;
   UpdateHintLabel: TNewStaticText;
   VbCablePage: TWizardPage;
+  PendingUninstallExe: string;
+  PendingUninstallDir: string;
 
 function StripQuotes(const Value: string): string;
 begin
@@ -73,16 +87,13 @@ begin
     Result := Copy(Result, 2, Length(Result) - 2);
 end;
 
-function ExtractTagVersion(const Text: string): string;
+function StripVersionSuffix(const Value: string): string;
 var
-  P, I: Integer;
+  I: Integer;
   S: string;
 begin
   Result := '';
-  S := Text;
-  P := Pos('/tag/', S);
-  if P > 0 then
-    Delete(S, 1, P + 4);
+  S := Trim(Value);
   if (Length(S) > 0) and ((S[1] = 'v') or (S[1] = 'V')) then
     Delete(S, 1, 1);
   I := 1;
@@ -91,6 +102,26 @@ begin
     Result := Result + S[I];
     I := I + 1;
   end;
+  while (Length(Result) > 0) and (Result[Length(Result)] = '.') do
+    Delete(Result, Length(Result), 1);
+end;
+
+function ExtractTagVersion(const Text: string): string;
+var
+  P: Integer;
+  S: string;
+begin
+  Result := '';
+  S := Text;
+  P := Pos('/tag/', S);
+  if P <= 0 then Exit;
+  Delete(S, 1, P + 4);
+  Result := StripVersionSuffix(S);
+end;
+
+function IsAllowedReleaseUrl(const Url: string): Boolean;
+begin
+  Result := Pos('https://github.com/aerheriusnovus-del/WinPod/releases/', Lowercase(Trim(Url))) = 1;
 end;
 
 function FindExistingInstall(var InstalledVer, InstalledDir, UninstExe: string): Boolean;
@@ -106,6 +137,8 @@ begin
     RegQueryStringValue(HKEY_CURRENT_USER, WinPodAppKey, 'InstallLocation', InstalledDir);
     RegQueryStringValue(HKEY_CURRENT_USER, WinPodAppKey, 'UninstallString', UninstExe);
     UninstExe := StripQuotes(UninstExe);
+    if (InstalledDir = '') and (UninstExe <> '') then
+      InstalledDir := ExtractFileDir(UninstExe);
     Result := FileExists(UninstExe);
     if Result then Exit;
   end;
@@ -116,86 +149,173 @@ begin
     RegQueryStringValue(HKEY_LOCAL_MACHINE, WinPodAppKey, 'InstallLocation', InstalledDir);
     RegQueryStringValue(HKEY_LOCAL_MACHINE, WinPodAppKey, 'UninstallString', UninstExe);
     UninstExe := StripQuotes(UninstExe);
+    if (InstalledDir = '') and (UninstExe <> '') then
+      InstalledDir := ExtractFileDir(UninstExe);
     Result := FileExists(UninstExe);
   end;
 end;
 
-procedure StopRunningWinPod();
+procedure StopRunningWinPod(const TargetDir: string);
 var
   ResultCode: Integer;
-  Cmd: string;
+  ScriptPath, ScriptBody, CleanDir, Param: string;
 begin
-  Cmd := '-NoProfile -ExecutionPolicy Bypass -Command "' +
-    '$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;' +
-    '$sess=(Get-Process -Id $PID).SessionId;' +
-    '$pn=\"WinPod.v1.$sid.$sess\";' +
-    'if(Get-Process -Name WinPod,WinPod.Window,winpod-engine -ErrorAction SilentlyContinue){' +
-    '  try{$p=[IO.Pipes.NamedPipeClientStream]::new(''.'',$pn,[IO.Pipes.PipeDirection]::InOut);' +
-    '  $p.Connect(1200);$w=[IO.StreamWriter]::new($p,[Text.UTF8Encoding]::new($false),1024,$true);' +
-    '  $w.WriteLine(''{\"Action\":\"exit\"}'');$w.Flush();$p.Dispose()}catch{};' +
-    '  Start-Sleep -Milliseconds 1200;' +
-    '  Stop-Process -Name WinPod.Window,WinPod,winpod-engine -Force -ErrorAction SilentlyContinue' +
-    '}"';
-  Exec('powershell.exe', Cmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  CleanDir := RemoveBackslashUnlessRoot(Trim(TargetDir));
+  ScriptPath := ExpandConstant('{tmp}\winpod-stop.ps1');
+  ScriptBody :=
+    'param([string]$TargetDir)' + #13#10 +
+    '$ErrorActionPreference = ''SilentlyContinue''' + #13#10 +
+    '$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value' + #13#10 +
+    '$sess = (Get-Process -Id $PID).SessionId' + #13#10 +
+    '$pn = "WinPod.v1.$sid.$sess"' + #13#10 +
+    '$names = @(''WinPod'', ''WinPod.Window'', ''winpod-engine'')' + #13#10 +
+    '$normDir = ''''' + #13#10 +
+    'if ($TargetDir) { $normDir = $TargetDir.Trim().TrimEnd(''\'') + ''\'' }' + #13#10 +
+    'function Get-TargetProcs {' + #13#10 +
+    '  $cim = @{}' + #13#10 +
+    '  try {' + #13#10 +
+    '    foreach ($w in (Get-CimInstance Win32_Process -Filter "SessionId = $sess AND (Name = ''WinPod.exe'' OR Name = ''WinPod.Window.exe'' OR Name = ''winpod-engine.exe'')")) {' + #13#10 +
+    '      if ($w.ExecutablePath) { $cim[[int]$w.ProcessId] = $w.ExecutablePath }' + #13#10 +
+    '    }' + #13#10 +
+    '  } catch {}' + #13#10 +
+    '  $result = @()' + #13#10 +
+    '  foreach ($p in (Get-Process -Name $names)) {' + #13#10 +
+    '    if ($p.SessionId -ne $sess) { continue }' + #13#10 +
+    '    $path = $cim[[int]$p.Id]' + #13#10 +
+    '    if (-not $path) { try { $path = $p.MainModule.FileName } catch {} }' + #13#10 +
+    '    if ($normDir) {' + #13#10 +
+    '      if ($path) {' + #13#10 +
+    '        if ($path.StartsWith($normDir, [StringComparison]::OrdinalIgnoreCase)) { $result += $p }' + #13#10 +
+    '      } else {' + #13#10 +
+    '        $result += $p' + #13#10 +
+    '      }' + #13#10 +
+    '    } else {' + #13#10 +
+    '      $result += $p' + #13#10 +
+    '    }' + #13#10 +
+    '  }' + #13#10 +
+    '  return $result' + #13#10 +
+    '}' + #13#10 +
+    '$procs = @(Get-TargetProcs)' + #13#10 +
+    'if ($procs.Count -eq 0) { exit 0 }' + #13#10 +
+    'try {' + #13#10 +
+    '  $pipe = [IO.Pipes.NamedPipeClientStream]::new(''.'', $pn, [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)' + #13#10 +
+    '  $pipe.Connect(1200)' + #13#10 +
+    '  $w = [IO.StreamWriter]::new($pipe, [Text.UTF8Encoding]::new($false), 1024, $true)' + #13#10 +
+    '  $r = [IO.StreamReader]::new($pipe, [Text.UTF8Encoding]::new($false), $false, 1024, $true)' + #13#10 +
+    '  $w.WriteLine(''{"Action":"exit"}''); $w.Flush()' + #13#10 +
+    '  $t = $r.ReadLineAsync(); $null = $t.Wait(2000)' + #13#10 +
+    '  $r.Dispose(); $w.Dispose(); $pipe.Dispose()' + #13#10 +
+    '} catch {}' + #13#10 +
+    '$deadline = [DateTime]::UtcNow.AddMilliseconds(6000)' + #13#10 +
+    'while ([DateTime]::UtcNow -lt $deadline) {' + #13#10 +
+    '  $procs = @(Get-TargetProcs)' + #13#10 +
+    '  if ($procs.Count -eq 0) { exit 0 }' + #13#10 +
+    '  Start-Sleep -Milliseconds 200' + #13#10 +
+    '}' + #13#10 +
+    '$procs = @(Get-TargetProcs)' + #13#10 +
+    'foreach ($p in $procs) { try { Stop-Process -Id $p.Id -Force } catch {} }' + #13#10 +
+    '$killDeadline = [DateTime]::UtcNow.AddMilliseconds(3000)' + #13#10 +
+    'while ([DateTime]::UtcNow -lt $killDeadline) {' + #13#10 +
+    '  $procs = @(Get-TargetProcs)' + #13#10 +
+    '  if ($procs.Count -eq 0) { break }' + #13#10 +
+    '  Start-Sleep -Milliseconds 150' + #13#10 +
+    '}' + #13#10;
+
+  if SaveStringToFile(ScriptPath, ScriptBody, False) then
+  begin
+    Param := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -TargetDir "' + CleanDir + '"';
+    Exec('powershell.exe', Param, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    DeleteFile(ScriptPath);
+  end;
 end;
 
 function InitializeSetup(): Boolean;
 var
-  InstalledVer, InstalledDir, UninstExe, Msg: string;
+  InstalledVer, InstalledDir, UninstExe, DisplayVer, DisplayDir, CleanInst, CleanApp, Msg: string;
   InstPacked, AppPacked: Int64;
-  Choice, Code: Integer;
+  Choice, Cmp: Integer;
 begin
   Result := True;
+  PendingUninstallExe := '';
+  PendingUninstallDir := '';
   if WizardSilent() then Exit;
 
   if FindExistingInstall(InstalledVer, InstalledDir, UninstExe) then
   begin
-    if InstalledVer = '' then InstalledVer := '未知版本';
-    if InstalledDir = '' then InstalledDir := '（默认目录）';
+    DisplayVer := InstalledVer;
+    if DisplayVer = '' then DisplayVer := '未知版本';
+    DisplayDir := InstalledDir;
+    if DisplayDir = '' then DisplayDir := '（默认目录）';
+    CleanInst := StripVersionSuffix(InstalledVer);
+    CleanApp := StripVersionSuffix('{#AppVersion}');
 
-    if StrToVersion(InstalledVer, InstPacked) and StrToVersion('{#AppVersion}', AppPacked) and (ComparePackedVersion(InstPacked, AppPacked) >= 0) then
+    if (CleanInst <> '') and (CleanApp <> '') and StrToVersion(CleanInst, InstPacked) and StrToVersion(CleanApp, AppPacked) then
     begin
-      Msg := '检测到本机已安装 WinPod v' + InstalledVer + '。' + #13#10 +
-             '安装目录：' + InstalledDir + #13#10#13#10 +
-             '为避免重复安装或重复下载，请先选择操作：' + #13#10 +
-             '• 点击“是”：卸载现有版本并重新安装（保留个人配置与音箱记录）' + #13#10 +
-             '• 点击“否”：取消安装并退出';
-      Choice := MsgBox(Msg, mbConfirmation, MB_YESNO);
-      if Choice = IDYES then
+      Cmp := ComparePackedVersion(InstPacked, AppPacked);
+      if Cmp > 0 then
       begin
-        StopRunningWinPod();
-        if not Exec(UninstExe, '/VERYSILENT /NORESTART /KEEPDATA', '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
+        Msg := '检测到本机已安装更新版本 WinPod v' + DisplayVer + '（当前安装包为 v{#AppVersion}）。' + #13#10 +
+               '安装目录：' + DisplayDir + #13#10#13#10 +
+               '为避免错误降级，请选择操作：' + #13#10 +
+               '• 点击“是”：卸载较高版本并安装 v{#AppVersion}（保留个人配置与音箱记录）' + #13#10 +
+               '• 点击“否”：取消安装并退出';
+        Choice := MsgBox(Msg, mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
+        if Choice = IDYES then
         begin
-          MsgBox('现有版本卸载未完成（退出码 ' + IntToStr(Code) + '），请先在系统设置中手动卸载后再试。', mbError, MB_OK);
+          PendingUninstallExe := UninstExe;
+          PendingUninstallDir := InstalledDir;
+        end
+        else
           Result := False;
-        end;
+      end
+      else if Cmp = 0 then
+      begin
+        Msg := '检测到本机已安装 WinPod v' + DisplayVer + '。' + #13#10 +
+               '安装目录：' + DisplayDir + #13#10#13#10 +
+               '为避免重复安装或重复下载，请先选择操作：' + #13#10 +
+               '• 点击“是”：卸载现有版本并重新安装（保留个人配置与音箱记录）' + #13#10 +
+               '• 点击“否”：取消安装并退出';
+        Choice := MsgBox(Msg, mbConfirmation, MB_YESNO);
+        if Choice = IDYES then
+        begin
+          PendingUninstallExe := UninstExe;
+          PendingUninstallDir := InstalledDir;
+        end
+        else
+          Result := False;
       end
       else
       begin
-        Result := False;
+        Msg := '检测到本机已安装旧版 WinPod v' + DisplayVer + '（当前安装包为 v{#AppVersion}）。' + #13#10 +
+               '安装目录：' + DisplayDir + #13#10#13#10 +
+               '• 点击“是”：先卸载旧版再重新安装（保留个人配置）' + #13#10 +
+               '• 点击“否”：直接覆盖升级' + #13#10 +
+               '• 点击“取消”：退出安装';
+        Choice := MsgBox(Msg, mbConfirmation, MB_YESNOCANCEL);
+        if Choice = IDYES then
+        begin
+          PendingUninstallExe := UninstExe;
+          PendingUninstallDir := InstalledDir;
+        end
+        else if Choice = IDCANCEL then
+          Result := False;
       end;
     end
     else
     begin
-      Msg := '检测到本机已安装旧版 WinPod v' + InstalledVer + '（当前安装包为 v{#AppVersion}）。' + #13#10 +
-             '安装目录：' + InstalledDir + #13#10#13#10 +
-             '• 点击“是”：先卸载旧版再重新安装（保留个人配置）' + #13#10 +
-             '• 点击“否”：直接覆盖升级' + #13#10 +
+      Msg := '检测到本机已安装 WinPod（版本信息：' + DisplayVer + '）。' + #13#10 +
+             '安装目录：' + DisplayDir + #13#10#13#10 +
+             '• 点击“是”：先卸载现有版本再重新安装（保留个人配置）' + #13#10 +
+             '• 点击“否”：直接覆盖安装' + #13#10 +
              '• 点击“取消”：退出安装';
       Choice := MsgBox(Msg, mbConfirmation, MB_YESNOCANCEL);
       if Choice = IDYES then
       begin
-        StopRunningWinPod();
-        if not Exec(UninstExe, '/VERYSILENT /NORESTART /KEEPDATA', '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
-        begin
-          MsgBox('旧版本卸载未完成（退出码 ' + IntToStr(Code) + '），安装已取消。', mbError, MB_OK);
-          Result := False;
-        end;
+        PendingUninstallExe := UninstExe;
+        PendingUninstallDir := InstalledDir;
       end
       else if Choice = IDCANCEL then
-      begin
         Result := False;
-      end;
     end;
   end;
 end;
@@ -219,12 +339,17 @@ begin
 
       Location := '';
       if (Req.Status >= 300) and (Req.Status < 400) then
+      begin
         Location := Req.GetResponseHeader('Location');
-      if Location = '' then
-        Location := WinPodLatestUrl;
+        Location := Trim(Location);
+        if (Length(Location) > 0) and (Location[1] = '/') then
+          Location := 'https://github.com' + Location;
+        if not IsAllowedReleaseUrl(Location) then
+          Location := '';
+      end;
 
       RemoteVer := ExtractTagVersion(Location);
-      if (RemoteVer <> '') and StrToVersion(RemoteVer, RemotePacked) and StrToVersion('{#AppVersion}', LocalPacked) then
+      if (RemoteVer <> '') and StrToVersion(RemoteVer, RemotePacked) and StrToVersion(StripVersionSuffix('{#AppVersion}'), LocalPacked) then
       begin
         if ComparePackedVersion(RemotePacked, LocalPacked) > 0 then
         begin
@@ -233,6 +358,8 @@ begin
                     '是否打开 GitHub 发布页下载最新版？' + #13#10#13#10 +
                     '提示：中国大陆若无法直连 GitHub，请先开启代理后下载。', mbConfirmation, MB_YESNO) = IDYES then
           begin
+            if not IsAllowedReleaseUrl(Location) then
+              Location := WinPodLatestUrl;
             ShellExec('open', Location, '', '', SW_SHOW, ewNoWait, Code);
           end;
         end
@@ -346,29 +473,50 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+  AppDir: string;
 begin
-  StopRunningWinPod();
   Result := '';
+  AppDir := ExpandConstant('{app}');
+  StopRunningWinPod(AppDir);
+  if (PendingUninstallDir <> '') and (CompareText(RemoveBackslashUnlessRoot(PendingUninstallDir), RemoveBackslashUnlessRoot(AppDir)) <> 0) then
+    StopRunningWinPod(PendingUninstallDir);
+
+  if (PendingUninstallExe <> '') and FileExists(PendingUninstallExe) then
+  begin
+    if not Exec(PendingUninstallExe, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /KEEPDATA', '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    begin
+      Result := '现有版本卸载未完成（退出码 ' + IntToStr(Code) + '），请先在系统设置中手动卸载后再试。';
+      Exit;
+    end;
+    StopRunningWinPod(AppDir);
+  end;
 end;
 
 function InitializeUninstall(): Boolean;
 begin
-  StopRunningWinPod();
   Result := True;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  RunVal, AppPath, DataDir: string;
+  RunVal, AppPrefix, DataDir: string;
   KeepData: Boolean;
   I: Integer;
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    StopRunningWinPod(ExpandConstant('{app}'));
+    Exit;
+  end;
+
   if CurUninstallStep = usPostUninstall then
   begin
-    AppPath := Lowercase(ExpandConstant('{app}'));
+    AppPrefix := Lowercase(AddBackslash(ExpandConstant('{app}')));
     if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WinPod', RunVal) then
     begin
-      if Pos(AppPath, Lowercase(RunVal)) > 0 then
+      if Pos(AppPrefix, Lowercase(RunVal)) > 0 then
         RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WinPod');
     end;
 
@@ -387,7 +535,8 @@ begin
         if MsgBox('是否同时清理个人配置、均衡器规则与音箱配对记录？' + #13#10 + '目录：' + DataDir,
                   mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         begin
-          DelTree(DataDir, True, True, True);
+          if not DelTree(DataDir, True, True, True) then
+            MsgBox('部分配置文件因被占用未能清理，可稍后手动删除目录：' + #13#10 + DataDir, mbInformation, MB_OK);
         end;
       end;
     end;

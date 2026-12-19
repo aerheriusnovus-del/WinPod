@@ -42,12 +42,19 @@ public sealed class SettingsStore(string path) : ISettingsStore
             settings.Receivers ??= [];
             settings.Receivers = settings.Receivers.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value);
             settings.ManualReceivers ??= [];
+            settings.StereoGroups ??= [];
             return settings;
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             LoadWarning = L.Format("Could not read the previous configuration: {0} The original will be backed up.", error.Message);
-            if (File.Exists(path)) _migrationSource = File.ReadAllText(path);
+            try
+            {
+                if (File.Exists(path)) _migrationSource = File.ReadAllText(path);
+            }
+            catch (Exception readError) when (readError is IOException or UnauthorizedAccessException)
+            {
+            }
             return new();
         }
     }

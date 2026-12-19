@@ -2,7 +2,6 @@ param(
     [switch]$Portable,
     [switch]$SkipNative,
     [switch]$SkipEngine,
-    [switch]$DesktopShortcut,
     [string]$DotNet,
     [string]$Output = (Join-Path $PSScriptRoot 'dist')
 )
@@ -67,6 +66,6 @@ if (Test-Path -LiteralPath $extensionSource) {
 }
 
 $release = Join-Path $PSScriptRoot 'dist'
-if ($DesktopShortcut -and (Get-Item -LiteralPath $Output).FullName.TrimEnd('\') -eq $release) {
+if ((Get-Item -LiteralPath $Output).FullName.TrimEnd('\') -eq $release) {
     & (Join-Path $PSScriptRoot 'Sync-DesktopShortcut.ps1')
 }

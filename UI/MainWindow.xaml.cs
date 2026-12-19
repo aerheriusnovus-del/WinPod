@@ -246,14 +246,24 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
 
     void SavePosition()
     {
+        string? temp = null;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(placement)!);
             int maximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized } ? 1 : 0;
-            File.WriteAllText(placement, JsonSerializer.Serialize(new[] { normal.X, normal.Y, normal.Width, normal.Height, maximized }));
+            temp = placement + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(new[] { normal.X, normal.Y, normal.Width, normal.Height, maximized }));
+            File.Move(temp, placement, true);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+        }
+        finally
+        {
+            if (temp != null && File.Exists(temp))
+            {
+                try { File.Delete(temp); } catch (IOException) { }
+            }
         }
     }
 
@@ -760,7 +770,13 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                !uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                ShowError("仅允许打开安全的 HTTPS 链接。");
+                return;
+            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

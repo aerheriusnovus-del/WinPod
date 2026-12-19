@@ -3,7 +3,8 @@ param(
     [switch]$SkipEngine,
     [string]$Version,
     [string]$OutputDir = (Join-Path $PSScriptRoot 'dist-installer'),
-    [switch]$KeepStaging
+    [switch]$KeepStaging,
+    [switch]$BuildPortableZip
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,6 +67,18 @@ if (-not (Test-Path -LiteralPath $setupExe)) {
 
 $hash = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath "$setupExe.sha256" -Value "$hash  $(Split-Path -Leaf $setupExe)" -Encoding ascii
+
+if ($BuildPortableZip) {
+    $portableZip = Join-Path $resolvedOut "WinPod-Portable-$Version-x64.zip"
+    if (Test-Path -LiteralPath $portableZip) {
+        Remove-Item -LiteralPath $portableZip -Force
+    }
+    Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $portableZip -CompressionLevel Optimal
+    $zipHash = (Get-FileHash -LiteralPath $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath "$portableZip.sha256" -Value "$zipHash  $(Split-Path -Leaf $portableZip)" -Encoding ascii
+    $zipMb = [Math]::Round((Get-Item -LiteralPath $portableZip).Length / 1MB, 1)
+    Write-Output "Portable zip created: $portableZip ($zipMb MB, SHA256: $zipHash)"
+}
 
 if (-not $KeepStaging -and (Test-Path -LiteralPath $stagingDir)) {
     Remove-Item -LiteralPath $stagingDir -Recurse -Force

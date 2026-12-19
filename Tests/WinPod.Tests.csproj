@@ -14,5 +14,6 @@
     </PackageReference>
     <ProjectReference Include="../Core/WinPod.Core.csproj"/>
     <Compile Include="../Shared/UpdateChecker.cs"/>
+    <Compile Include="../Host/BrowserBridge.cs"/>
   </ItemGroup>
 </Project>
