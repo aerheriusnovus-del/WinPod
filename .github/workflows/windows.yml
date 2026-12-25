@@ -65,6 +65,13 @@ jobs:
           dotnet test Tests\WinPod.Tests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Run build script safety and browser extension tests
+        run: |
+          .\Tests\BuildScriptTests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node Tests\BrowserExtensionTests.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build self-contained installer and portable ZIP
         run: |
           .\Build-Installer.ps1 -SkipNative -BuildPortableZip -KeepStaging

@@ -26,6 +26,69 @@ const RETRANSMIT_BUDGET: Duration = Duration::from_millis(1);
 const MAX_REQUESTS: usize = 16;
 const MAX_RESENDS: usize = 32;
 const MAX_PENDING: usize = 512;
+const AUDIO_UDP_SNDBUF_BYTES: i32 = 128 * 1024;
+const AUDIO_UDP_RCVBUF_BYTES: i32 = 64 * 1024;
+const CONTROL_UDP_BUF_BYTES: i32 = 128 * 1024;
+
+#[cfg(windows)]
+mod udp_opts {
+    use std::net::UdpSocket;
+    use std::os::windows::io::AsRawSocket;
+
+    const SOL_SOCKET: i32 = 0xFFFF;
+    pub(super) const SO_SNDBUF: i32 = 0x1001;
+    pub(super) const SO_RCVBUF: i32 = 0x1002;
+
+    #[link(name = "ws2_32")]
+    unsafe extern "system" {
+        fn setsockopt(s: usize, level: i32, optname: i32, optval: *const i8, optlen: i32) -> i32;
+        #[cfg(test)]
+        fn getsockopt(s: usize, level: i32, optname: i32, optval: *mut i8, optlen: *mut i32) -> i32;
+    }
+
+    pub(super) fn tune_udp_buffers(socket: &UdpSocket, send_bytes: i32, recv_bytes: i32) {
+        let raw = socket.as_raw_socket() as usize;
+        unsafe {
+            let _ = setsockopt(
+                raw,
+                SOL_SOCKET,
+                SO_SNDBUF,
+                (&send_bytes as *const i32).cast::<i8>(),
+                std::mem::size_of::<i32>() as i32,
+            );
+            let _ = setsockopt(
+                raw,
+                SOL_SOCKET,
+                SO_RCVBUF,
+                (&recv_bytes as *const i32).cast::<i8>(),
+                std::mem::size_of::<i32>() as i32,
+            );
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn udp_socket_opt(socket: &UdpSocket, optname: i32) -> Option<i32> {
+        let raw = socket.as_raw_socket() as usize;
+        let mut value: i32 = 0;
+        let mut len: i32 = std::mem::size_of::<i32>() as i32;
+        let rc = unsafe {
+            getsockopt(
+                raw,
+                SOL_SOCKET,
+                optname,
+                (&mut value as *mut i32).cast::<i8>(),
+                &mut len,
+            )
+        };
+        if rc == 0 { Some(value) } else { None }
+    }
+}
+
+#[cfg(not(windows))]
+mod udp_opts {
+    use std::net::UdpSocket;
+    pub(super) fn tune_udp_buffers(_socket: &UdpSocket, _send_bytes: i32, _recv_bytes: i32) {}
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Fault {
@@ -423,6 +486,8 @@ pub struct MediaTransport {
     last_success: Instant,
     send_warning: bool,
     last_send_error: Option<Instant>,
+    _audio_qos: Option<crate::net_qos::QosFlow>,
+    _control_qos: Option<crate::net_qos::QosFlow>,
 }
 impl MediaTransport {
     pub fn new(
@@ -433,6 +498,8 @@ impl MediaTransport {
     ) -> Result<Self> {
         audio.set_nonblocking(true)?;
         control.set_nonblocking(true)?;
+        udp_opts::tune_udp_buffers(&audio, AUDIO_UDP_SNDBUF_BYTES, AUDIO_UDP_RCVBUF_BYTES);
+        udp_opts::tune_udp_buffers(&control, CONTROL_UDP_BUF_BYTES, CONTROL_UDP_BUF_BYTES);
         Ok(Self {
             packetizer,
             metrics: MediaMetrics::default(),
@@ -446,6 +513,8 @@ impl MediaTransport {
             last_success: Instant::now(),
             send_warning: false,
             last_send_error: None,
+            _audio_qos: None,
+            _control_qos: None,
         })
     }
     pub fn configure_latency(&mut self, latency: Duration, estimated: bool) {
@@ -456,11 +525,21 @@ impl MediaTransport {
     pub fn control_port(&self) -> Result<u16> {
         Ok(self.control.local_addr()?.port())
     }
-    pub fn connect_audio(&self, address: SocketAddr) -> Result<()> {
-        Ok(self.audio.connect(address)?)
+    pub fn connect_audio(&mut self, address: SocketAddr) -> Result<()> {
+        self.audio.connect(address)?;
+        self._audio_qos = crate::net_qos::attach_connected_udp(
+            &self.audio,
+            crate::net_qos::TrafficClass::AudioVideo,
+        );
+        Ok(())
     }
     pub fn set_control_port(&mut self, port: u16) {
         self.remote.set_port(port);
+        self._control_qos = crate::net_qos::attach_udp_peer(
+            &self.control,
+            self.remote,
+            crate::net_qos::TrafficClass::Voice,
+        );
     }
     pub fn reset_watchdog(&mut self, now: Instant) {
         self.last_success = now;
@@ -708,5 +787,21 @@ mod schedule_tests {
         assert_eq!(skipped, due / FRAMES as u64);
         assert_eq!(s.frames, skipped * FRAMES as u64);
         assert_eq!(s.skipped_packets, skipped);
+    }
+    #[cfg(windows)]
+    #[test]
+    fn udp_buffers_are_enlarged_on_windows() {
+        let audio = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let control = UdpSocket::bind("127.0.0.1:0").unwrap();
+        udp_opts::tune_udp_buffers(&audio, AUDIO_UDP_SNDBUF_BYTES, AUDIO_UDP_RCVBUF_BYTES);
+        udp_opts::tune_udp_buffers(&control, CONTROL_UDP_BUF_BYTES, CONTROL_UDP_BUF_BYTES);
+        let audio_snd = udp_opts::udp_socket_opt(&audio, udp_opts::SO_SNDBUF).unwrap();
+        let audio_rcv = udp_opts::udp_socket_opt(&audio, udp_opts::SO_RCVBUF).unwrap();
+        let ctrl_snd = udp_opts::udp_socket_opt(&control, udp_opts::SO_SNDBUF).unwrap();
+        let ctrl_rcv = udp_opts::udp_socket_opt(&control, udp_opts::SO_RCVBUF).unwrap();
+        assert!(audio_snd >= AUDIO_UDP_SNDBUF_BYTES, "audio SO_SNDBUF={audio_snd}");
+        assert!(audio_rcv >= AUDIO_UDP_RCVBUF_BYTES, "audio SO_RCVBUF={audio_rcv}");
+        assert!(ctrl_snd >= CONTROL_UDP_BUF_BYTES, "ctrl SO_SNDBUF={ctrl_snd}");
+        assert!(ctrl_rcv >= CONTROL_UDP_BUF_BYTES, "ctrl SO_RCVBUF={ctrl_rcv}");
     }
 }

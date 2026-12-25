@@ -542,10 +542,14 @@
                         <FontIcon Glyph="&#xE70F;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                       </Button>
                     </StackPanel>
-                    <StackPanel x:Name="HeroStatusRow" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                      <Ellipse x:Name="HeroLight" Width="7" Height="7" Fill="Gray" VerticalAlignment="Center"/>
-                      <TextBlock x:Name="OutputLabel" Style="{StaticResource Subtle}" FontSize="13" Text="未连接"/>
-                    </StackPanel>
+                    <Grid x:Name="HeroStatusRow" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Ellipse x:Name="HeroLight" Grid.Column="0" Width="7" Height="7" Fill="Gray" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="OutputLabel" Grid.Column="1" Style="{StaticResource Subtle}" FontSize="13" Text="未连接" TextWrapping="Wrap"/>
+                    </Grid>
                     <TextBlock x:Name="HeroSpecsLine"
                                FontSize="12"
                                Typography.NumeralAlignment="Tabular"
@@ -581,15 +585,20 @@
                             HorizontalAlignment="Stretch"/>
                     <Border x:Name="HotkeyPill"
                             CornerRadius="4"
-                            Padding="8,3"
+                            Padding="10,4"
                             BorderThickness="1"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             Background="{ThemeResource TrackFillBrush}"
                             Visibility="Collapsed"
-                            HorizontalAlignment="Center">
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
                       <TextBlock x:Name="HotkeyBadge"
                                  FontSize="12"
                                  FontWeight="SemiBold"
+                                 TextAlignment="Center"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"
+                                 Typography.NumeralAlignment="Tabular"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </Border>
                   </StackPanel>
@@ -647,51 +656,110 @@
                 <!-- 卡片 2：目标延迟 -->
                 <Border x:Name="LatencyCard" Style="{StaticResource SettingsCard}">
                   <StackPanel x:Name="LatencyControls" Spacing="10">
-                    <Grid ColumnSpacing="8">
+                    <Grid x:Name="LatencyHeaderGrid" ColumnSpacing="12" RowSpacing="8" SizeChanged="LatencyHeaderSizeChanged">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                      </Grid.RowDefinitions>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
-                      <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock x:Name="LatencyHeading" Text="目标延迟" FontSize="14" FontWeight="SemiBold"/>
                         <TextBlock x:Name="LatencySubhead" Text="按场景切换缓冲，数值越低响应越跟手" Style="{StaticResource Subtle}" FontSize="12"/>
                       </StackPanel>
-                      <Button x:Name="CalibrateButton"
-                              Grid.Column="1"
-                              Content="音画校准"
-                              Click="OpenCalibratorClick"
-                              CornerRadius="4"
-                              Padding="10,4"
-                              FontSize="12"
-                              VerticalAlignment="Center"
-                              ToolTipService.ToolTip="音画同步校准（实测无线延迟）"
-                              AutomationProperties.Name="音画同步校准"/>
-                      <NumberBox x:Name="LatencyNumber"
-                                 Grid.Column="2"
-                                 Width="72"
-                                 CornerRadius="4"
-                                 Minimum="0"
-                                 Maximum="2000"
-                                 Value="240"
-                                 SmallChange="1"
-                                 LargeChange="20"
-                                 SpinButtonPlacementMode="Hidden"
-                                 ValueChanged="LatencyNumberChanged"
-                                 AutomationProperties.Name="自定义延迟毫秒"/>
-                      <TextBlock Grid.Column="3" Text="ms" Style="{StaticResource Subtle}" VerticalAlignment="Center"/>
-                    </Grid>
-                    <Slider x:Name="LatencySlider"
+                      <Grid x:Name="LatencyInlineControls"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            ColumnSpacing="8"
                             VerticalAlignment="Center"
-                            Minimum="0"
-                            Maximum="2000"
-                            Value="240"
-                            StepFrequency="1"
-                            SmallChange="1"
-                            LargeChange="20"
-                            ValueChanged="LatencySliderChanged"
-                            AutomationProperties.Name="目标延迟"/>
+                            HorizontalAlignment="Right">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="CalibrateButton"
+                                Grid.Column="0"
+                                Content="音画校准"
+                                Click="OpenCalibratorClick"
+                                CornerRadius="4"
+                                Height="32"
+                                Padding="10,0"
+                                FontSize="12"
+                                VerticalAlignment="Center"
+                                ToolTipService.ToolTip="音画同步校准（实测无线延迟）"
+                                AutomationProperties.Name="音画同步校准"/>
+                        <StackPanel x:Name="LatencyValueGroup"
+                                    Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    Spacing="6"
+                                    VerticalAlignment="Center">
+                          <NumberBox x:Name="LatencyNumber"
+                                     Width="68"
+                                     Height="32"
+                                     MinHeight="32"
+                                     CornerRadius="4"
+                                     BorderThickness="1"
+                                     Minimum="0"
+                                     Maximum="2000"
+                                     Value="240"
+                                     SmallChange="1"
+                                     LargeChange="20"
+                                     SpinButtonPlacementMode="Hidden"
+                                     FontSize="13"
+                                     Typography.NumeralAlignment="Tabular"
+                                     HorizontalContentAlignment="Center"
+                                     VerticalContentAlignment="Center"
+                                     VerticalAlignment="Center"
+                                     ValueChanged="LatencyNumberChanged"
+                                     AutomationProperties.Name="自定义延迟毫秒">
+                            <NumberBox.Resources>
+                              <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                  <ResourceDictionary x:Key="Default">
+                                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#16FFFFFF"/>
+                                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#16FFFFFF"/>
+                                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#24FFFFFF"/>
+                                    <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#16FFFFFF"/>
+                                    <SolidColorBrush x:Key="TextControlBackground" Color="#FF262626"/>
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#12FFFFFF"/>
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FF262626"/>
+                                  </ResourceDictionary>
+                                  <ResourceDictionary x:Key="Light">
+                                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#0F000000"/>
+                                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#0F000000"/>
+                                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#16000000"/>
+                                    <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#0F000000"/>
+                                    <SolidColorBrush x:Key="TextControlBackground" Color="#0A000000"/>
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#0A000000"/>
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#0A000000"/>
+                                  </ResourceDictionary>
+                                </ResourceDictionary.ThemeDictionaries>
+                                <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
+                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+                                <x:Double x:Key="TextControlThemeMinHeight">32</x:Double>
+                                <Thickness x:Key="TextControlThemePadding">4,5,4,5</Thickness>
+                              </ResourceDictionary>
+                            </NumberBox.Resources>
+                          </NumberBox>
+                          <TextBlock Text="ms" FontSize="12" Style="{StaticResource Subtle}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Slider x:Name="LatencySlider"
+                                Grid.Column="2"
+                                Width="220"
+                                VerticalAlignment="Center"
+                                Minimum="0"
+                                Maximum="2000"
+                                Value="240"
+                                StepFrequency="1"
+                                SmallChange="1"
+                                LargeChange="20"
+                                ValueChanged="LatencySliderChanged"
+                                AutomationProperties.Name="目标延迟"/>
+                      </Grid>
+                    </Grid>
                     <Border Style="{StaticResource SegmentedTrack}">
                       <Grid x:Name="LatencyPresets" ColumnSpacing="3">
                         <Grid.ColumnDefinitions>
@@ -814,62 +882,148 @@
                 </Grid.ColumnDefinitions>
                 <Border x:Name="KpiCard1" Grid.Column="0" Style="{StaticResource Card}" CornerRadius="6" Padding="18,14">
                   <StackPanel Spacing="6">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Ellipse Width="6" Height="6" Fill="#30D158" VerticalAlignment="Center"/>
-                      <TextBlock Text="采集到发送 p95" Style="{StaticResource Subtle}" FontSize="13"/>
-                    </StackPanel>
+                    <Grid ColumnSpacing="6">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Ellipse Grid.Column="0" Width="6" Height="6" Fill="#30D158" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="StatLocalTitle" Grid.Column="1" Text="采集到发送 p95" Style="{StaticResource Subtle}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
                     <TextBlock x:Name="StatLocalValue" Text="—" FontSize="24" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
-                    <TextBlock Text="本地音频调度耗时" Style="{StaticResource Subtle}" FontSize="12"/>
+                    <TextBlock x:Name="StatLocalMeta" Text="本地音频调度耗时" Style="{StaticResource Subtle}" FontSize="12" Typography.NumeralAlignment="Tabular"/>
                   </StackPanel>
                 </Border>
                 <Border x:Name="KpiCard2" Grid.Column="1" Style="{StaticResource Card}" CornerRadius="6" Padding="18,14">
                   <StackPanel Spacing="6">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Ellipse Width="6" Height="6" Fill="#0A84FF" VerticalAlignment="Center"/>
-                      <TextBlock Text="网络反馈延迟" Style="{StaticResource Subtle}" FontSize="13"/>
-                    </StackPanel>
+                    <Grid ColumnSpacing="6">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Ellipse Grid.Column="0" Width="6" Height="6" Fill="#0A84FF" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="StatNetworkTitle" Grid.Column="1" Text="网络反馈 p95" Style="{StaticResource Subtle}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
                     <TextBlock x:Name="StatNetworkValue" Text="—" FontSize="24" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
-                    <TextBlock Text="AirPlay 2 往返反馈" Style="{StaticResource Subtle}" FontSize="12"/>
+                    <TextBlock x:Name="StatNetworkMeta" Text="AirPlay 2 往返反馈" Style="{StaticResource Subtle}" FontSize="12" Typography.NumeralAlignment="Tabular"/>
                   </StackPanel>
                 </Border>
                 <Border x:Name="KpiCard3" Grid.Column="2" Style="{StaticResource Card}" CornerRadius="6" Padding="18,14">
                   <StackPanel Spacing="6">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Ellipse Width="6" Height="6" Fill="#FF9F0A" VerticalAlignment="Center"/>
-                      <TextBlock Text="欠载 / 过期包" Style="{StaticResource Subtle}" FontSize="13"/>
-                    </StackPanel>
+                    <Grid ColumnSpacing="6">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Ellipse Grid.Column="0" Width="6" Height="6" Fill="#FF9F0A" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="StatDropTitle" Grid.Column="1" Text="欠载 / 过期包" Style="{StaticResource Subtle}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
                     <TextBlock x:Name="StatDropValue" Text="—" FontSize="24" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
-                    <TextBlock Text="异常丢帧与超时计数" Style="{StaticResource Subtle}" FontSize="12"/>
+                    <TextBlock x:Name="StatDropMeta" Text="异常丢帧与超时计数" Style="{StaticResource Subtle}" FontSize="12" Typography.NumeralAlignment="Tabular"/>
                   </StackPanel>
                 </Border>
               </Grid>
 
-              <!-- 带 2：五分钟传输趋势图 -->
+              <!-- 带 2：传输趋势与统计选项 -->
               <Border Style="{StaticResource Card}" CornerRadius="6" Padding="18,14">
                 <StackPanel Spacing="12">
-                  <Grid ColumnSpacing="12">
+                  <Grid ColumnSpacing="12" RowSpacing="8">
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*"/>
                       <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Text="五分钟传输趋势" FontSize="14" FontWeight="SemiBold"/>
-                      <TextBlock x:Name="Legend" Text="播放后显示最近五分钟采集与网络反馈趋势。" Style="{StaticResource Subtle}" FontSize="12" Typography.NumeralAlignment="Tabular"/>
+                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock x:Name="TrendTitle" Text="传输趋势与统计" FontSize="14" FontWeight="SemiBold"/>
+                      <TextBlock x:Name="Legend" Text="播放后显示采集与网络反馈趋势。" Style="{StaticResource Subtle}" FontSize="12" Typography.NumeralAlignment="Tabular"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                      <StackPanel x:Name="LocalLegendItem" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                         <Ellipse Width="6" Height="6" Fill="#30D158" VerticalAlignment="Center"/>
-                        <TextBlock Text="采集到发送" Style="{StaticResource Subtle}" FontSize="12"/>
+                        <TextBlock Text="本地" Style="{StaticResource Subtle}" FontSize="12"/>
                       </StackPanel>
-                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <StackPanel x:Name="NetworkLegendItem" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                         <Ellipse Width="6" Height="6" Fill="#0A84FF" VerticalAlignment="Center"/>
-                        <TextBlock Text="网络反馈" Style="{StaticResource Subtle}" FontSize="12"/>
+                        <TextBlock Text="网络" Style="{StaticResource Subtle}" FontSize="12"/>
                       </StackPanel>
-                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <StackPanel x:Name="P95LegendItem" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <Rectangle Width="10" Height="2" Fill="#FF9F0A" RadiusX="1" RadiusY="1" VerticalAlignment="Center"/>
+                        <TextBlock Text="P95" Style="{StaticResource Subtle}" FontSize="12"/>
+                      </StackPanel>
+                      <StackPanel x:Name="MarkLegendItem" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                         <Ellipse Width="6" Height="6" Fill="#FF9F0A" VerticalAlignment="Center"/>
-                        <TextBlock Text="卡顿标记" Style="{StaticResource Subtle}" FontSize="12"/>
+                        <TextBlock Text="标记" Style="{StaticResource Subtle}" FontSize="12"/>
                       </StackPanel>
                     </StackPanel>
+                    <Grid x:Name="ChartOptionsGrid"
+                          Grid.Row="1"
+                          Grid.ColumnSpan="2"
+                          ColumnSpacing="8"
+                          RowSpacing="8"
+                          SizeChanged="ChartOptionsSizeChanged">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                      </Grid.RowDefinitions>
+                      <ComboBox x:Name="ChartKpiMode"
+                                Grid.Row="0"
+                                Grid.Column="0"
+                                CornerRadius="4"
+                                FontSize="12"
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="指标口径"
+                                SelectionChanged="ChartOptionChanged">
+                        <ComboBoxItem Content="口径：P95 分位" Tag="p95"/>
+                        <ComboBoxItem Content="口径：实时值" Tag="latest"/>
+                        <ComboBoxItem Content="口径：窗口均值" Tag="avg"/>
+                        <ComboBoxItem Content="口径：抖动幅度" Tag="jitter"/>
+                      </ComboBox>
+                      <ComboBox x:Name="ChartScaleMode"
+                                Grid.Row="0"
+                                Grid.Column="1"
+                                CornerRadius="4"
+                                FontSize="12"
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="纵轴缩放"
+                                SelectionChanged="ChartOptionChanged">
+                        <ComboBoxItem Content="缩放：智能防压缩" Tag="smart"/>
+                        <ComboBoxItem Content="缩放：对数展开" Tag="log"/>
+                        <ComboBoxItem Content="缩放：全量线性" Tag="linear"/>
+                      </ComboBox>
+                      <ComboBox x:Name="ChartWindowMode"
+                                Grid.Row="0"
+                                Grid.Column="2"
+                                CornerRadius="4"
+                                FontSize="12"
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="时间窗口"
+                                SelectionChanged="ChartOptionChanged">
+                        <ComboBoxItem Content="窗口：最近 1 分钟" Tag="1"/>
+                        <ComboBoxItem Content="窗口：最近 3 分钟" Tag="3"/>
+                        <ComboBoxItem Content="窗口：最近 5 分钟" Tag="5"/>
+                      </ComboBox>
+                      <ComboBox x:Name="ChartSeriesMode"
+                                Grid.Row="0"
+                                Grid.Column="3"
+                                CornerRadius="4"
+                                FontSize="12"
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="曲线显示"
+                                SelectionChanged="ChartOptionChanged">
+                        <ComboBoxItem Content="曲线：全部显示" Tag="both"/>
+                        <ComboBoxItem Content="曲线：仅本地采集" Tag="local"/>
+                        <ComboBoxItem Content="曲线：仅网络反馈" Tag="network"/>
+                      </ComboBox>
+                    </Grid>
                   </Grid>
                   <Border CornerRadius="6"
                           Padding="12,10"

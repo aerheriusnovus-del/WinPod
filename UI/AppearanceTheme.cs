@@ -16,6 +16,10 @@ internal sealed record AppearancePreferences
     public bool LiveMixer { get; init; }
     public bool CustomAccent { get; init; }
     public string Accent { get; init; } = "#0078D4";
+    public string ChartKpi { get; init; } = "p95";
+    public string ChartScale { get; init; } = "smart";
+    public int ChartWindowMinutes { get; init; } = 5;
+    public string ChartSeries { get; init; } = "both";
     public Dictionary<string, DeviceAppearance> Devices { get; init; } = new();
     static string FilePath => Path.Combine(Wire.Profile, "appearance.json");
 

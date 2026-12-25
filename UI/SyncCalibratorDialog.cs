@@ -13,6 +13,8 @@ internal sealed record CalibrationOutcome(bool Save, bool Clear, int OffsetMs);
 
 internal static class SyncCalibratorDialog
 {
+    private const int MaxOffsetMs = 2000;
+
     public static async Task<CalibrationOutcome> ShowAsync(
         XamlRoot xamlRoot,
         ElementTheme theme,
@@ -21,7 +23,7 @@ internal static class SyncCalibratorDialog
         int targetLatencyMs,
         bool isActive)
     {
-        int offsetMs = Math.Clamp(initialOffsetMs, 0, 600);
+        int offsetMs = Math.Clamp(initialOffsetMs, 0, MaxOffsetMs);
         bool running = true;
         using var player = new WaveBeatPlayer();
 
@@ -90,23 +92,23 @@ internal static class SyncCalibratorDialog
         var slider = new Slider
         {
             Minimum = 0,
-            Maximum = 600,
+            Maximum = MaxOffsetMs,
             StepFrequency = 1,
             Value = offsetMs
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, "音画校准偏移毫秒");
-        SliderWheelHelper.Attach(slider, 5);
+        SliderWheelHelper.Attach(slider, 1);
         root.Children.Add(slider);
 
         var stepsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (int delta in new[] { -20, -5, 5, 20 })
         {
             var btn = new Button { Content = delta > 0 ? $"+{delta} ms" : $"{delta} ms", CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 4, 12, 4) };
-            btn.Click += (_, _) => slider.Value = Math.Clamp(offsetMs + delta, 0, 600);
+            btn.Click += (_, _) => slider.Value = Math.Clamp(offsetMs + delta, 0, MaxOffsetMs);
             stepsRow.Children.Add(btn);
         }
         var followTarget = new Button { Content = $"设为目标 {targetLatencyMs} ms", CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 4, 12, 4) };
-        followTarget.Click += (_, _) => slider.Value = Math.Clamp(targetLatencyMs, 0, 600);
+        followTarget.Click += (_, _) => slider.Value = Math.Clamp(targetLatencyMs, 0, MaxOffsetMs);
         stepsRow.Children.Add(followTarget);
         root.Children.Add(stepsRow);
 
@@ -152,7 +154,7 @@ internal static class SyncCalibratorDialog
         RefreshReadout();
         slider.ValueChanged += (_, args) =>
         {
-            offsetMs = Math.Clamp((int)Math.Round(args.NewValue), 0, 600);
+            offsetMs = Math.Clamp((int)Math.Round(args.NewValue), 0, MaxOffsetMs);
             RefreshReadout();
         };
         toggleBeat.Click += (_, _) =>

@@ -86,6 +86,7 @@ pub struct Connection {
     cseq: u32,
     cancel: Cancellation,
     timeout: Duration,
+    _qos: Option<crate::net_qos::QosFlow>,
 }
 impl Connection {
     pub fn connect(addr: SocketAddr, cancel: Cancellation) -> Result<Self> {
@@ -98,6 +99,8 @@ impl Connection {
         cancel.check()?;
         socket.set_nodelay(true)?;
         socket.set_nonblocking(true)?;
+        let qos =
+            crate::net_qos::attach_connected_tcp(&socket, crate::net_qos::TrafficClass::Control);
         Ok(Self {
             socket,
             pending: Vec::new(),
@@ -110,6 +113,7 @@ impl Connection {
             cseq: 0,
             cancel,
             timeout: Duration::from_secs(4),
+            _qos: qos,
         })
     }
     fn ensure_nonblocking(&mut self) -> Result<()> {

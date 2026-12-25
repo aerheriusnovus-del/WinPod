@@ -105,6 +105,18 @@ public sealed class SessionTests
         await Until(() => controller.Snapshot.State == PlaybackState.Standby); Assert.Equal(1, factory.OpenCount); Assert.Null(controller.Snapshot.Metrics!.CaptureToSendP95); Assert.True(controller.Snapshot.Metrics!.SilenceSeconds >= 5);
     }
     [Fact]
+    public async Task RealUnderrunsPreferredOverSilencePaddingCounter()
+    {
+        var process = new FakeConnection(); var factory = new FakeFactory(process); await using var controller = new SessionController(factory, new FakeAudio(), timing: Fast);
+        await controller.StartAsync(Pod(), Settings()); await Until(() => controller.Snapshot.State == PlaybackState.Streaming);
+        process.Emit("capture_metrics", metrics: new { underrun_packets = 5, real_underruns = 0 });
+        await Until(() => controller.Snapshot.Metrics?.Underruns == 0);
+        process.Emit("capture_metrics", metrics: new { underrun_packets = 7, real_underruns = 2 });
+        await Until(() => controller.Snapshot.Metrics?.Underruns == 2);
+        process.Emit("capture_metrics", metrics: new { underrun_packets = 3 });
+        await Until(() => controller.Snapshot.Metrics?.Underruns == 3);
+    }
+    [Fact]
     public async Task IncompleteStereoGroupNeverStartsEngine()
     {
         var factory = new FakeFactory(); await using var controller = new SessionController(factory, new FakeAudio());

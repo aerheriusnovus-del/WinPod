@@ -151,6 +151,39 @@ public class WindowsVolumeSyncTests
     }
 
     [Fact]
+    public async Task WindowsMasterSupportsCompleteStereoGroupWithSingleLeader()
+    {
+        var endpoint = new FakeEndpoint();
+        var sent = new List<(string Receiver, int Percent)>();
+        await using var sync = new WindowsVolumeSync(endpoint, (id, value) => { sent.Add((id, value)); return Task.CompletedTask; });
+
+        var noLeader = Receiver with { Id = "pair:desk", Members = [Receiver with { Id = "pod-1" }, Receiver with { Id = "pod-2" }] };
+        var twoLeaders = noLeader with { Members = [Receiver with { Id = "pod-1", IsLeader = true }, Receiver with { Id = "pod-2", IsLeader = true }] };
+        await sync.UpdateAsync(Snapshot() with { Receiver = noLeader }, true, "speakers", windowsMaster: true);
+        await sync.UpdateAsync(Snapshot() with { Receiver = twoLeaders }, true, "speakers", windowsMaster: true);
+        Assert.Equal(0, endpoint.Starts);
+        Assert.Null(sync.WindowsTarget(noLeader.Id));
+        Assert.False(sync.CanToggleMute(noLeader.Id));
+
+        var validGroup = noLeader with { Members = [Receiver with { Id = "pod-1", IsLeader = true }, Receiver with { Id = "pod-2", IsLeader = false }] };
+        await sync.UpdateAsync(Snapshot(actual: 28) with { Receiver = validGroup }, true, "speakers", windowsMaster: true);
+        Assert.Equal(1, endpoint.Starts);
+        Assert.Equal(28, sync.WindowsTarget(validGroup.Id));
+        Assert.True(sync.CanToggleMute(validGroup.Id));
+
+        await sync.SetUserVolumeAsync(validGroup.Id, 42);
+        Assert.Equal(42, endpoint.Percent);
+        Assert.Equal(42, sync.WindowsTarget(validGroup.Id));
+        await sync.ToggleMuteAsync(validGroup.Id);
+        Assert.Equal(0, endpoint.Percent);
+        Assert.Equal(0, sync.WindowsTarget(validGroup.Id));
+        await sync.ToggleMuteAsync(validGroup.Id);
+        Assert.Equal(42, endpoint.Percent);
+        Assert.Equal(42, sync.WindowsTarget(validGroup.Id));
+        Assert.Equal([(validGroup.Id, 42), (validGroup.Id, 0), (validGroup.Id, 42)], sent);
+    }
+
+    [Fact]
     public async Task DifferentNativeSessionRestoresAndReinitializesWithoutOldCallback()
     {
         var endpoint = new FakeEndpoint();

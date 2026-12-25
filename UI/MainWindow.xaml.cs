@@ -13,6 +13,7 @@ using Windows.Foundation;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 using Windows.UI;
+using WinPod.Core;
 using WinRT.Interop;
 using Path = System.IO.Path;
 
@@ -28,7 +29,8 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
 
     Panel? panel;
     bool rendering, refreshing, volumeSending, pinDialog, busyDialog, closed;
-    bool optionsSaving, optionsDirty, automationSaving, automationDirty;
+    readonly PendingSaveCoalescer<Command> generalSaves;
+    readonly PendingSaveCoalescer<Command> automationSaves;
     int? pendingVolume;
     long historyRevision = -1;
     string? optionsKey, speakerKey;
@@ -46,6 +48,8 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
 
     public MainWindow()
     {
+        generalSaves = new(SendSaveCommandAsync, OnSavesIdle);
+        automationSaves = new(SendSaveCommandAsync, OnSavesIdle);
         var assets = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
         AppWindow.SetIcon(Path.Combine(assets, "WinPod.ico"));
         RestorePosition();
@@ -111,6 +115,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         }
         InitializeAppearance(AppearancePage);
+        InitializeChartOptions();
         InitializePlayback();
         Brand.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Path.Combine(assets, "WinPod.png")));
 
@@ -129,7 +134,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             idleMinutesTimer.Stop();
             if (!closed && panel != null)
             {
-                QueueAutomationSave();
+                _ = automationSaves.FlushAsync();
             }
         };
 
@@ -189,10 +194,29 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             timer.Stop();
             latencyTimer.Stop();
             idleMinutesTimer.Stop();
-            _ = CommitLatency();
-            if (automationDirty && panel != null)
+            if (panel != null)
             {
-                _ = FlushAutomationSaveAsync();
+                if (automationSaves.HasPending)
+                {
+                    automationSaves.Stage(BuildAutomationCommand());
+                }
+                if (generalSaves.HasPending)
+                {
+                    generalSaves.Stage(BuildGeneralOptionsCommand());
+                }
+            }
+            var flushes = new[]
+            {
+                generalSaves.FlushAsync(),
+                automationSaves.FlushAsync(),
+                FlushLatencyOnCloseAsync()
+            };
+            try
+            {
+                Task.WhenAll(flushes).Wait(1500);
+            }
+            catch
+            {
             }
             RememberPosition();
             motion?.Dispose();
@@ -494,7 +518,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             LiveRulesValue.Text = rules.Count > 0 ? string.Join(" · ", rules) : "手动控制";
 
             var optionState = $"{state.Hotkey}/{state.WindowHotkey}/{state.HotkeyReady}/{state.WindowHotkeyReady}/{state.Reconnect}/{state.Standby}/{state.Rate}/{state.HotkeyToast}/{state.AvoidBusy}/{state.AutoGameLatency}/{state.StartAtLogin}/{state.AutoConnect}/{state.IdleDisconnect}/{state.IdleDisconnectMinutes}/{state.IdleScheduleOnly}/{state.IdleStart}/{state.IdleEnd}/{state.CalibratedOffsetMs}";
-            if (!optionsSaving && !optionsDirty && !automationSaving && !automationDirty && optionState != optionsKey)
+            if (!generalSaves.IsBusy && !automationSaves.IsBusy && optionState != optionsKey)
             {
                 optionsKey = optionState;
                 ShowChords();
@@ -639,6 +663,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     void IdleMinutesChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (rendering || panel == null || !double.IsFinite(args.NewValue)) return;
+        automationSaves.Stage(BuildAutomationCommand());
         idleMinutesTimer.Stop();
         idleMinutesTimer.Start();
     }
@@ -658,84 +683,91 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                     : $"每日 {s:hh\\:mm} 至 {e:hh\\:mm} 生效。";
     }
 
-    void QueueGeneralOptionsSave()
+    Command BuildGeneralOptionsCommand()
     {
-        optionsDirty = true;
-        if (!optionsSaving)
-        {
-            _ = FlushGeneralOptionsSaveAsync();
-        }
+        int flags = 256
+            | (Reconnect.IsOn ? 1 : 0)
+            | (Standby.IsOn ? 2 : 0)
+            | (HotkeyToast.IsOn ? 4 : 0)
+            | (AvoidBusy.IsOn ? 8 : 0)
+            | (AutoGameLatency.IsOn ? 16 : 0);
+        string rate = Rate.SelectedIndex == 1 ? "48000" : "44100";
+        return new Command("options", Value: flags, Text: rate);
     }
 
-    async Task FlushGeneralOptionsSaveAsync()
+    Command BuildAutomationCommand()
     {
-        optionsSaving = true;
-        try
-        {
-            while (optionsDirty && !closed)
-            {
-                optionsDirty = false;
-                int flags = 256
-                    | (Reconnect.IsOn ? 1 : 0)
-                    | (Standby.IsOn ? 2 : 0)
-                    | (HotkeyToast.IsOn ? 4 : 0)
-                    | (AvoidBusy.IsOn ? 8 : 0)
-                    | (AutoGameLatency.IsOn ? 16 : 0);
-                string rate = Rate.SelectedIndex == 1 ? "48000" : "44100";
-                await Act(new Command("options", Value: flags, Text: rate), false);
-            }
-        }
-        finally
-        {
-            optionsSaving = false;
-            if (!closed)
-            {
-                optionsKey = null;
-                await Refresh();
-            }
-        }
+        int minutes = double.IsFinite(IdleMinutes.Value)
+            ? Math.Clamp((int)Math.Round(IdleMinutes.Value), 1, 240)
+            : 15;
+        var payload = new AutomationPayload(
+            StartAtLogin.IsOn,
+            AutoConnect.IsOn,
+            IdleDisconnect.IsOn,
+            minutes,
+            IdleScheduleOnly.IsOn,
+            $"{IdleStartTime.Time:hh\\:mm}",
+            $"{IdleEndTime.Time:hh\\:mm}");
+        return new Command("automation", Text: JsonSerializer.Serialize(payload));
+    }
+
+    void QueueGeneralOptionsSave()
+    {
+        _ = generalSaves.Enqueue(BuildGeneralOptionsCommand());
     }
 
     void QueueAutomationSave()
     {
-        automationDirty = true;
-        if (!automationSaving)
+        idleMinutesTimer.Stop();
+        _ = automationSaves.Enqueue(BuildAutomationCommand());
+    }
+
+    async Task SendSaveCommandAsync(Command cmd)
+    {
+        try
         {
-            _ = FlushAutomationSaveAsync();
+            var reply = await Wire.Send(cmd).ConfigureAwait(false);
+            if (reply.Error != null && !closed)
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!closed) ShowError(reply.Error);
+                });
+            }
+        }
+        catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException)
+        {
+            if (!closed)
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!closed) ShowError("托盘未能及时确认操作，请刷新查看当前设置。");
+                });
+            }
+        }
+        catch (Exception e)
+        {
+            if (!closed)
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!closed) ShowError(e.Message);
+                });
+            }
         }
     }
 
-    async Task FlushAutomationSaveAsync()
+    void OnSavesIdle()
     {
-        automationSaving = true;
-        try
+        if (closed) return;
+        DispatcherQueue.TryEnqueue(() =>
         {
-            while (automationDirty)
-            {
-                automationDirty = false;
-                int minutes = double.IsFinite(IdleMinutes.Value)
-                    ? Math.Clamp((int)Math.Round(IdleMinutes.Value), 1, 240)
-                    : 15;
-                var payload = new AutomationPayload(
-                    StartAtLogin.IsOn,
-                    AutoConnect.IsOn,
-                    IdleDisconnect.IsOn,
-                    minutes,
-                    IdleScheduleOnly.IsOn,
-                    $"{IdleStartTime.Time:hh\\:mm}",
-                    $"{IdleEndTime.Time:hh\\:mm}");
-                await Act(new Command("automation", Text: JsonSerializer.Serialize(payload)), false);
-            }
-        }
-        finally
-        {
-            automationSaving = false;
-            if (!closed)
+            if (!closed && !generalSaves.IsBusy && !automationSaves.IsBusy)
             {
                 optionsKey = null;
-                await Refresh();
+                _ = Refresh();
             }
-        }
+        });
     }
 
     async void CreateStereoPair(object sender, RoutedEventArgs e)
@@ -1194,8 +1226,9 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             return;
         }
         bool compact = e.NewSize.Width < 560;
-        var pad = compact ? new Thickness(14, 12, 14, 12) : new Thickness(20, 16, 20, 16);
+        var pad = compact ? new Thickness(12, 10, 12, 10) : new Thickness(18, 14, 18, 14);
         double valueSize = compact ? 20 : 24;
+        double titleSize = compact ? 11.5 : 13;
         foreach (var card in new[] { KpiCard1, KpiCard2, KpiCard3 })
         {
             card.Padding = pad;
@@ -1204,6 +1237,96 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         {
             val.FontSize = valueSize;
         }
+        foreach (var title in new[] { StatLocalTitle, StatNetworkTitle, StatDropTitle })
+        {
+            title.FontSize = titleSize;
+        }
+    }
+
+    bool updatingChartOptions;
+    bool? compactChartOptions;
+
+    void InitializeChartOptions()
+    {
+        updatingChartOptions = true;
+        try
+        {
+            SelectComboTag(ChartKpiMode, preferences.ChartKpi, "p95");
+            SelectComboTag(ChartScaleMode, preferences.ChartScale, "smart");
+            SelectComboTag(ChartWindowMode, preferences.ChartWindowMinutes.ToString(), "5");
+            SelectComboTag(ChartSeriesMode, preferences.ChartSeries, "both");
+        }
+        finally
+        {
+            updatingChartOptions = false;
+        }
+    }
+
+    static void SelectComboTag(ComboBox combo, string? value, string fallback)
+    {
+        if (combo == null) return;
+        foreach (var item in combo.Items.OfType<ComboBoxItem>())
+        {
+            if (string.Equals(item.Tag?.ToString(), value, StringComparison.OrdinalIgnoreCase))
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+        foreach (var item in combo.Items.OfType<ComboBoxItem>())
+        {
+            if (string.Equals(item.Tag?.ToString(), fallback, StringComparison.OrdinalIgnoreCase))
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+        if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+    }
+
+    static string SelectedTag(ComboBox combo, string fallback) =>
+        (combo?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? fallback;
+
+    void ChartOptionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingChartOptions || ChartKpiMode == null || ChartScaleMode == null || ChartWindowMode == null || ChartSeriesMode == null)
+        {
+            return;
+        }
+        string kpi = SelectedTag(ChartKpiMode, "p95");
+        string scale = SelectedTag(ChartScaleMode, "smart");
+        int window = int.TryParse(SelectedTag(ChartWindowMode, "5"), out int m) && m is 1 or 3 or 5 ? m : 5;
+        string series = SelectedTag(ChartSeriesMode, "both");
+        CommitAppearance(preferences with
+        {
+            ChartKpi = kpi,
+            ChartScale = scale,
+            ChartWindowMinutes = window,
+            ChartSeries = series
+        });
+        DrawChart();
+    }
+
+    void ChartOptionsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (ChartOptionsGrid == null || e.NewSize.Width < 1) return;
+        bool twoByTwo = e.NewSize.Width < 560;
+        if (compactChartOptions == twoByTwo) return;
+        compactChartOptions = twoByTwo;
+        ChartOptionsGrid.ColumnDefinitions.Clear();
+        int cols = twoByTwo ? 2 : 4;
+        for (int i = 0; i < cols; i++)
+        {
+            ChartOptionsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        Grid.SetRow(ChartKpiMode, 0);
+        Grid.SetColumn(ChartKpiMode, 0);
+        Grid.SetRow(ChartScaleMode, 0);
+        Grid.SetColumn(ChartScaleMode, 1);
+        Grid.SetRow(ChartWindowMode, twoByTwo ? 1 : 0);
+        Grid.SetColumn(ChartWindowMode, twoByTwo ? 0 : 2);
+        Grid.SetRow(ChartSeriesMode, twoByTwo ? 1 : 0);
+        Grid.SetColumn(ChartSeriesMode, twoByTwo ? 1 : 3);
     }
 
     bool chartDrawQueued;
@@ -1252,11 +1375,33 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             });
         }
 
-        var samples = panel.Samples.Where(x => x.Time >= DateTime.Now.AddMinutes(-5)).ToArray();
+        int windowMinutes = preferences.ChartWindowMinutes is 1 or 3 or 5 ? preferences.ChartWindowMinutes : 5;
+        string kpiMode = preferences.ChartKpi is "p95" or "latest" or "avg" or "jitter" ? preferences.ChartKpi : "p95";
+        string scaleMode = preferences.ChartScale is "smart" or "log" or "linear" ? preferences.ChartScale : "smart";
+        string seriesMode = preferences.ChartSeries is "both" or "local" or "network" ? preferences.ChartSeries : "both";
+        bool showLocal = seriesMode != "network";
+        bool showNetwork = seriesMode != "local";
+        LocalLegendItem.Opacity = showLocal ? 1.0 : 0.35;
+        NetworkLegendItem.Opacity = showNetwork ? 1.0 : 0.35;
+
+        string kpiLabel = kpiMode switch
+        {
+            "latest" => "实时",
+            "avg" => "均值",
+            "jitter" => "抖动",
+            _ => "p95"
+        };
+        StatLocalTitle.Text = $"采集到发送 {kpiLabel}";
+        StatNetworkTitle.Text = $"网络反馈 {kpiLabel}";
+
+        var samples = panel.Samples.Where(x => x.Time >= DateTime.Now.AddMinutes(-windowMinutes)).ToArray();
         if (samples.Length == 0)
         {
             StatLocalValue.Text = StatNetworkValue.Text = StatDropValue.Text = "—";
-            Legend.Text = "播放后显示最近五分钟采集与网络反馈趋势。";
+            StatLocalMeta.Text = "本地音频调度耗时";
+            StatNetworkMeta.Text = "AirPlay 2 往返反馈";
+            StatDropMeta.Text = "异常丢帧与超时计数";
+            Legend.Text = $"播放后显示最近 {windowMinutes} 分钟采集与网络反馈趋势。";
             var emptyText = new TextBlock
             {
                 Text = "等待播放后绘制实时传输趋势",
@@ -1274,28 +1419,48 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         Color netColor = dark ? Color.FromArgb(255, 10, 132, 255) : Color.FromArgb(255, 0, 113, 236);
         Color markColor = dark ? Color.FromArgb(200, 255, 159, 10) : Color.FromArgb(200, 201, 112, 0);
 
-        double max = Math.Max(10, samples.Select(s => Math.Max(s.LocalMs ?? 0, s.NetworkMs ?? 0)).Max());
+        var localStats = TelemetryStats.Summarize(samples.Where(s => s.LocalMs.HasValue).Select(s => s.LocalMs!.Value).ToList());
+        var netStats = TelemetryStats.Summarize(samples.Where(s => s.NetworkMs.HasValue).Select(s => s.NetworkMs!.Value).ToList());
+        var (axisMax, activePeak) = TelemetryStats.ComputeAxisMax(localStats, netStats, scaleMode, seriesMode);
         var start = samples[0].Time;
         double range = Math.Max(1, (samples[^1].Time - start).TotalSeconds);
         double X(DateTime t) => 2 + width * (t - start).TotalSeconds / range;
 
-        void AxisLabel(string text, double y)
+        void AxisLabel(string text, double y, Color? color = null)
         {
             var lbl = new TextBlock
             {
                 Text = text,
                 FontSize = 11,
-                Foreground = axisInk
+                Foreground = color is { } c ? new SolidColorBrush(c) : axisInk
             };
             Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(lbl, FontNumeralAlignment.Tabular);
             lbl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Canvas.SetLeft(lbl, Math.Max(4, width - lbl.DesiredSize.Width - 2));
-            Canvas.SetTop(lbl, y);
+            Canvas.SetTop(lbl, Math.Clamp(y, 0, Math.Max(0, height - 15)));
             Chart.Children.Add(lbl);
         }
-        AxisLabel($"{max:F0} ms", 2);
-        AxisLabel($"{max / 2:F0} ms", midY - 8);
+        double midValue = TelemetryStats.MidAxisValue(axisMax, scaleMode);
+        AxisLabel($"{axisMax:F0} ms", 2);
+        AxisLabel($"{midValue:F0} ms", midY - 8);
         AxisLabel("0 ms", height - 15);
+
+        var primaryStats = showNetwork ? (netStats ?? localStats) : localStats;
+        if (primaryStats != null)
+        {
+            var (p95Y, _) = TelemetryStats.MapY(primaryStats.P95, axisMax, height, scaleMode);
+            Chart.Children.Add(new Line
+            {
+                X1 = 2,
+                X2 = width + 2,
+                Y1 = p95Y,
+                Y2 = p95Y,
+                Stroke = new SolidColorBrush(Color.FromArgb(dark ? (byte)150 : (byte)165, markColor.R, markColor.G, markColor.B)),
+                StrokeThickness = 1,
+                StrokeDashArray = new DoubleCollection { 5, 3 }
+            });
+            AxisLabel($"P95 {primaryStats.P95:F0} ms", p95Y - 14, markColor);
+        }
 
         foreach (var marker in panel.Events.Where(e => e.Kind == "标记" && e.Time >= start && e.Time <= samples[^1].Time))
         {
@@ -1311,11 +1476,13 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             });
         }
 
+        int clippedCount = 0;
         void Series(Func<Sample, double?> value, Color color)
         {
             var strokeBrush = new SolidColorBrush(color);
             var fillBrush = new SolidColorBrush(Color.FromArgb(dark ? (byte)24 : (byte)20, color.R, color.G, color.B));
             var segments = new List<List<Point>>();
+            var clippedPoints = new List<Point>();
             List<Point>? current = null;
             DateTime? previous = null;
             foreach (var s in samples)
@@ -1330,9 +1497,13 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                     current = [];
                     segments.Add(current);
                 }
-                current.Add(new Point(X(s.Time), height - Math.Clamp(ms / max, 0, 1) * (height - 4)));
+                var (y, clipped) = TelemetryStats.MapY(ms, axisMax, height, scaleMode);
+                var pt = new Point(X(s.Time), y);
+                current.Add(pt);
+                if (clipped) clippedPoints.Add(pt);
                 previous = s.Time;
             }
+            clippedCount += clippedPoints.Count;
             foreach (var pts in segments)
             {
                 if (pts.Count == 1)
@@ -1354,16 +1525,39 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                 foreach (var pt in pts) line.Points.Add(pt);
                 Chart.Children.Add(line);
             }
+            foreach (var pt in clippedPoints)
+            {
+                var cap = new Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(markColor), Stroke = strokeBrush, StrokeThickness = 1 };
+                Canvas.SetLeft(cap, pt.X - 3);
+                Canvas.SetTop(cap, Math.Max(0, pt.Y - 3));
+                Chart.Children.Add(cap);
+            }
         }
 
-        Series(s => s.LocalMs, localColor);
-        Series(s => s.NetworkMs, netColor);
+        if (showLocal) Series(s => s.LocalMs, localColor);
+        if (showNetwork) Series(s => s.NetworkMs, netColor);
+
         var latest = samples[^1];
         string F(double? v) => v is { } ms ? $"{ms:F1} ms" : "—";
-        StatLocalValue.Text = F(latest.LocalMs);
-        StatNetworkValue.Text = F(latest.NetworkMs);
+        StatLocalValue.Text = localStats != null ? F(TelemetryStats.SelectHeadline(localStats, kpiMode)) : "—";
+        StatLocalMeta.Text = localStats != null
+            ? $"低 {localStats.Min:F0} · 均 {localStats.Avg:F0} · 峰 {localStats.Max:F0} · 抖 {localStats.Jitter:F1}"
+            : "本地音频调度耗时";
+        StatNetworkValue.Text = netStats != null ? F(TelemetryStats.SelectHeadline(netStats, kpiMode)) : "—";
+        StatNetworkMeta.Text = netStats != null
+            ? $"低 {netStats.Min:F0} · 均 {netStats.Avg:F0} · 峰 {netStats.Max:F0} · 抖 {netStats.Jitter:F1}"
+            : "AirPlay 2 往返反馈";
         StatDropValue.Text = $"{latest.Underruns ?? 0} / {latest.Expired ?? 0}";
-        Legend.Text = $"时间窗口 {start:HH:mm:ss}–{latest.Time:HH:mm:ss} · 纵轴 0–{max:F0} ms · 共 {samples.Length} 个采样点";
+        StatDropMeta.Text = $"近 {windowMinutes} 分钟 · {samples.Length} 个采样点";
+
+        string scaleLabel = scaleMode switch
+        {
+            "log" => "对数",
+            "linear" => "线性",
+            _ => "智能"
+        };
+        string clippedNote = clippedCount > 0 ? $" · 含 {clippedCount} 个尖峰（最高 {activePeak:F0} ms）" : "";
+        Legend.Text = $"{start:HH:mm:ss}–{latest.Time:HH:mm:ss} · {scaleLabel} 0–{axisMax:F0} ms · {samples.Length} 点{clippedNote}";
     }
 
     async void ExportClick(object sender, RoutedEventArgs e)

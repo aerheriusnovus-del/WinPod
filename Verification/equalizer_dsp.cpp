@@ -33,7 +33,7 @@ int main() {
             error=std::max(error,std::abs(out.right+.5*out.left));
         }
         std::printf("%s dense automation peak %.6f, stereo error %.3g\n",group?"treble":"vocal",peak,error);
-        require(peak<=.96600001 && peak>.9 && error<1e-10,"Peak protection or stereo balance failed");
+        require(peak<=.98850001 && peak>.9 && error<1e-10,"Peak protection or stereo balance failed");
     }
     Equalizer cut;
     std::array<double,11> curve{};curve[6]=-10;cut.set(curve);

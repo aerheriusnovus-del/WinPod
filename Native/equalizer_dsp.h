@@ -6,8 +6,8 @@
 namespace winpod {
 struct Stereo { double left=0, right=0; };
 
-// The next block is known before the preceding one is rendered. Shared gain
-// protects stereo peaks without changing their balance or clipping the waveform.
+// Two-block lookahead limiter (2 * 96 = 192 frames, ~4.0 ms at 48 kHz).
+// Shared gain protects stereo peaks without changing their balance or clipping the waveform.
 class PeakLimiter {
     static constexpr int block=96;
     std::array<Stereo,block> incoming{}, staged{}, output{};
@@ -19,7 +19,7 @@ public:
         incoming[position++]=frame;
         peak=std::max({peak,std::abs(frame.left),std::abs(frame.right)});
         if(position==block) {
-            double nextSafe=peak>0.966 ? 0.966/peak : 1;
+            double nextSafe=peak>0.9885 ? 0.9885/peak : 1;
             double end=std::min({stagedSafe,nextSafe,boundary+(1-boundary)*0.02469});
             for(int i=0;i<block;++i) {
                 double gain=boundary+(end-boundary)*(i+1)/block;
@@ -88,7 +88,7 @@ public:
 };
 
 // Bridges capture and render endpoints that run on slightly different audio clocks.
-// Linearly interpolates near the target fill and crossfades on rare large trims.
+// Uses 4-point Catmull-Rom cubic Hermite interpolation near the target fill and crossfades on rare large trims.
 class DriftBuffer {
     static constexpr unsigned capacity = 4096;
     static constexpr unsigned target = 960;
@@ -101,12 +101,21 @@ class DriftBuffer {
     double read_pos = 0.0;
     bool primed_ = false;
     bool in_underrun = false;
+    Stereo prev_in{};
     Stereo last_out{};
     unsigned fade_in = 32;
     unsigned long long overflow_drops_ = 0;
     unsigned long long emergency_trims_ = 0;
     unsigned long long underruns_ = 0;
     double last_ratio_ = 1.0;
+
+    static double hermite(double y0, double y1, double y2, double y3, double t) {
+        double c0 = y1;
+        double c1 = 0.5 * (y2 - y0);
+        double c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        double c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        return ((c3 * t + c2) * t + c1) * t + c0;
+    }
 
     const Stereo& at(unsigned offset) const {
         unsigned tail = (head + capacity - count) % capacity;
@@ -118,7 +127,10 @@ class DriftBuffer {
     }
     void pop_front(unsigned n) {
         n = std::min(n, count);
-        count -= n;
+        if (n > 0) {
+            prev_in = at(n - 1);
+            count -= n;
+        }
     }
     void trim_excess() {
         if (count <= trim_threshold) return;
@@ -132,6 +144,7 @@ class DriftBuffer {
             }
         }
         pop_front(drop);
+        prev_in = count > 0 ? at(0) : Stereo{};
         read_pos = 0.0;
         ++emergency_trims_;
     }
@@ -177,11 +190,13 @@ public:
                 continue;
             }
             in_underrun = false;
-            Stereo a = at(0);
-            Stereo b = count >= 2 ? at(1) : a;
+            Stereo y0 = prev_in;
+            Stereo y1 = at(0);
+            Stereo y2 = count >= 2 ? at(1) : y1;
+            Stereo y3 = count >= 3 ? at(2) : y2;
             Stereo s{
-                a.left + (b.left - a.left) * read_pos,
-                a.right + (b.right - a.right) * read_pos
+                hermite(y0.left, y1.left, y2.left, y3.left, read_pos),
+                hermite(y0.right, y1.right, y2.right, y3.right, read_pos)
             };
             if (fade_in < 32) {
                 ++fade_in;

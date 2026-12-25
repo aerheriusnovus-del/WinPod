@@ -2,14 +2,41 @@
   if (window.__winpodWebglHooked) return;
   window.__winpodWebglHooked = true;
 
+  const STORAGE_KEY = "__winpod_sync_webgl_active";
+  const STATE_EVENT = "winpod-webgl-hook-state";
   const origGetContext = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (type, attrs) {
-    if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+  let hookActive = true;
+
+  try {
+    if (window.localStorage?.getItem(STORAGE_KEY) === "0") {
+      hookActive = false;
+    }
+  } catch {}
+
+  function patchedGetContext(type, attrs) {
+    if (hookActive && (type === "webgl" || type === "webgl2" || type === "experimental-webgl")) {
       const merged = attrs && typeof attrs === "object"
         ? { ...attrs, preserveDrawingBuffer: true }
         : { preserveDrawingBuffer: true };
       return origGetContext.call(this, type, merged);
     }
     return origGetContext.call(this, type, attrs);
-  };
+  }
+
+  function applyHookState(active) {
+    hookActive = Boolean(active);
+    if (hookActive) {
+      if (HTMLCanvasElement.prototype.getContext === origGetContext) {
+        HTMLCanvasElement.prototype.getContext = patchedGetContext;
+      }
+    } else if (HTMLCanvasElement.prototype.getContext === patchedGetContext) {
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+    }
+  }
+
+  applyHookState(hookActive);
+
+  window.addEventListener(STATE_EVENT, (ev) => {
+    applyHookState(ev?.detail?.active);
+  });
 })();

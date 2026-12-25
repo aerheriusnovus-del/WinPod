@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace WinPod.UI;
@@ -20,7 +21,11 @@ public sealed partial class MainWindow
     (string? Id, int Value)? pendingLatency, sendingLatency;
     bool paintingLatency, draggingLatency;
     bool? stackedPlayback;
+    bool? compactLatencyRow;
     Uri? portraitUri;
+    int portraitSize;
+    int portraitRequestId;
+    bool xamlScaleHooked;
     bool? largePlayback;
     Entry? recentHead;
     string expandedRecent = "";
@@ -62,10 +67,10 @@ public sealed partial class MainWindow
         largePlayback = large;
         double photoSize = stackedPlayback == true ? 64 : large ? 148 : 124;
         PhotoArea.Width = PhotoArea.Height = photoSize;
+        if (portraitUri != null) _ = UpdateSpeakerPhotoAsync(portraitUri, photoSize);
         PlayingName.FontSize = stackedPlayback == true ? 20 : large ? 26 : 24;
         VolumeValue.FontSize = 13;
-        Volume.Width = stackedPlayback == true ? 148 : large ? 260 : 220;
-        LatencyNumber.Width = large ? 80 : 72;
+        SyncSliderWidths();
         foreach (var button in LatencyPresets.Children.OfType<ToggleButton>())
         {
             button.Padding = large ? new Thickness(8, 6, 8, 6) : new Thickness(4, 6, 4, 6);
@@ -124,8 +129,101 @@ public sealed partial class MainWindow
         LatencySlider.AddHandler(UIElement.PointerReleasedEvent, release, true);
         LatencySlider.AddHandler(UIElement.PointerCaptureLostEvent, release, true);
         LatencySlider.AddHandler(UIElement.PointerCanceledEvent, release, true);
+        LatencyNumber.Loaded += (_, _) => StyleLatencyInputBox();
+        StyleLatencyInputBox();
+        LatencyNumber.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (panel == null || paintingLatency || rendering) return;
+            int delta = e.GetCurrentPoint(LatencyNumber).Properties.MouseWheelDelta;
+            if (delta == 0) return;
+            int next = SliderWheelMath.StepInt(CurrentLatency, 0, 2000, 1, delta);
+            EditLatency(next, false);
+            e.Handled = true;
+        }), true);
         SliderWheelHelper.Attach(Volume, 2);
-        SliderWheelHelper.Attach(LatencySlider, 10);
+        SliderWheelHelper.Attach(LatencySlider, 1);
+        if (Root.XamlRoot != null && !xamlScaleHooked)
+        {
+            xamlScaleHooked = true;
+            Root.XamlRoot.Changed += XamlRootScaleChanged;
+        }
+        else
+        {
+            Root.Loaded += (_, _) =>
+            {
+                if (Root.XamlRoot != null && !xamlScaleHooked)
+                {
+                    xamlScaleHooked = true;
+                    Root.XamlRoot.Changed += XamlRootScaleChanged;
+                }
+            };
+        }
+    }
+
+    void XamlRootScaleChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        if (portraitUri != null)
+        {
+            _ = UpdateSpeakerPhotoAsync(portraitUri, PhotoArea.Width > 0 ? PhotoArea.Width : 124);
+        }
+    }
+
+    void StyleLatencyInputBox()
+    {
+        var input = FindVisualDescendant<TextBox>(LatencyNumber);
+        if (input == null) return;
+        input.TextAlignment = TextAlignment.Center;
+        input.HorizontalContentAlignment = HorizontalAlignment.Center;
+        input.VerticalContentAlignment = VerticalAlignment.Center;
+        input.Height = 32;
+        input.MinHeight = 32;
+        input.Padding = new Thickness(4, 0, 4, 0);
+        input.BorderThickness = new Thickness(1);
+        input.CornerRadius = new CornerRadius(4);
+        void CenterContent()
+        {
+            if (FindVisualDescendantByName<ScrollViewer>(input, "ContentElement") is { } content)
+            {
+                content.VerticalAlignment = VerticalAlignment.Center;
+                content.HorizontalAlignment = HorizontalAlignment.Stretch;
+                content.Margin = new Thickness(0);
+                content.Padding = new Thickness(0);
+            }
+            if (FindVisualDescendantByName<FrameworkElement>(input, "PlaceholderTextContentPresenter") is { } placeholder)
+            {
+                placeholder.VerticalAlignment = VerticalAlignment.Center;
+                placeholder.Margin = new Thickness(0);
+                if (placeholder is TextBlock pt) pt.Padding = new Thickness(0);
+            }
+        }
+        CenterContent();
+        input.Loaded += (_, _) => CenterContent();
+    }
+
+    static T? FindVisualDescendantByName<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match && match.Name == name) return match;
+            var nested = FindVisualDescendantByName<T>(child, name);
+            if (nested != null) return nested;
+        }
+        return null;
+    }
+
+    static T? FindVisualDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) return match;
+            var nested = FindVisualDescendant<T>(child);
+            if (nested != null) return nested;
+        }
+        return null;
     }
 
     Device? PortraitDevice => panel?.Devices.FirstOrDefault(d => panel.Active && d.Id == panel.Current) ?? Selected ?? panel?.LastDevice;
@@ -137,10 +235,17 @@ public sealed partial class MainWindow
         var saved = DisplayFinish(device);
         var finish = product.Colors.FirstOrDefault(x => x.Key == saved) ?? product.Colors.FirstOrDefault();
         var uri = product.ImageUri(finish?.Key);
-        if (uri != portraitUri)
+        double photoSize = stackedPlayback == true ? 64 : largePlayback == true ? 148 : 124;
+        if (uri == null)
         {
-            portraitUri = uri;
-            SpeakerPhoto.Source = uri == null ? null : new BitmapImage(uri) { DecodePixelWidth = 512 };
+            portraitUri = null;
+            portraitSize = 0;
+            portraitRequestId++;
+            SpeakerPhoto.Source = null;
+        }
+        else
+        {
+            _ = UpdateSpeakerPhotoAsync(uri, photoSize);
         }
         PhotoFallback.Visibility = uri == null ? Visibility.Visible : Visibility.Collapsed;
         var name = device == null ? "选择音箱" : DisplayName(device);
@@ -168,6 +273,21 @@ public sealed partial class MainWindow
     {
         string rateLabel = panel?.Rate == "48000" ? "48 kHz" : "44.1 kHz";
         HeroSpecsLine.Text = $"AirPlay 2  ·  {rateLabel}  ·  目标延迟 {latency} ms";
+    }
+
+    async Task UpdateSpeakerPhotoAsync(Uri uri, double logicalSize)
+    {
+        double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+        int targetPixels = Math.Max(48, (int)Math.Round(logicalSize * (scale > 0 ? scale : 1.0)));
+        if (uri == portraitUri && targetPixels == portraitSize && SpeakerPhoto.Source != null) return;
+        portraitUri = uri;
+        portraitSize = targetPixels;
+        int requestId = ++portraitRequestId;
+        var source = await SpeakerImageHelper.LoadAsync(uri, logicalSize, scale);
+        if (requestId == portraitRequestId && !closed)
+        {
+            SpeakerPhoto.Source = source;
+        }
     }
 
     async void EditPortrait(object sender, RoutedEventArgs e)
@@ -198,6 +318,7 @@ public sealed partial class MainWindow
         HeroGrid.RowSpacing = stack ? 8 : 10;
         double photoSize = stack ? 64 : largePlayback == true ? 148 : 124;
         PhotoArea.Width = PhotoArea.Height = photoSize;
+        if (portraitUri != null) _ = UpdateSpeakerPhotoAsync(portraitUri, photoSize);
         HeroSpecsLine.Visibility = stack ? Visibility.Collapsed : Visibility.Visible;
 
         Grid.SetRow(HeroActionBlock, stack ? 1 : 0);
@@ -207,10 +328,13 @@ public sealed partial class MainWindow
         HeroActionBlock.HorizontalAlignment = stack ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         ConnectButton.MinWidth = stack ? 128 : 136;
         ConnectButton.Height = stack ? 34 : 40;
+        HotkeyPill.Height = stack ? 34 : double.NaN;
+        HotkeyPill.Padding = stack ? new Thickness(10, 0, 10, 0) : new Thickness(10, 4, 10, 4);
+        HotkeyPill.VerticalAlignment = VerticalAlignment.Center;
         PlayingName.FontSize = stack ? 20 : largePlayback == true ? 26 : 24;
 
         VolumeCard.Padding = LatencyCard.Padding = stack ? new Thickness(14, 10, 14, 10) : new Thickness(18, 14, 18, 14);
-        Volume.Width = stack ? 148 : largePlayback == true ? 260 : 220;
+        SyncSliderWidths();
         LatencyControls.Spacing = stack ? 8 : 10;
         VolumeSubhead.Visibility = LatencySubhead.Visibility = stack ? Visibility.Collapsed : Visibility.Visible;
 
@@ -222,6 +346,34 @@ public sealed partial class MainWindow
         Grid.SetColumnSpan(LinkStatusCard, stack ? 2 : 1);
         RecentCard.Padding = LinkStatusCard.Padding = stack ? new Thickness(14, 10, 14, 10) : new Thickness(18, 14, 18, 14);
         RecentControls.Spacing = stack ? 6 : 10;
+    }
+
+    void SyncSliderWidths()
+    {
+        double sliderWidth = stackedPlayback == true ? 148 : largePlayback == true ? 260 : 220;
+        Volume.Width = sliderWidth;
+        LatencySlider.Width = compactLatencyRow == true ? double.NaN : sliderWidth;
+        LatencyNumber.Width = largePlayback == true ? 74 : 68;
+    }
+
+    void LatencyHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (LatencyInlineControls == null || LatencySlider == null || CalibrateButton == null || e.NewSize.Width < 1)
+        {
+            return;
+        }
+        bool narrow = e.NewSize.Width < 620;
+        if (compactLatencyRow == narrow)
+        {
+            return;
+        }
+        compactLatencyRow = narrow;
+        Grid.SetRow(LatencyInlineControls, narrow ? 1 : 0);
+        Grid.SetColumn(LatencyInlineControls, narrow ? 0 : 1);
+        Grid.SetColumnSpan(LatencyInlineControls, narrow ? 2 : 1);
+        LatencyInlineControls.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        LatencyInlineControls.ColumnDefinitions[2].Width = narrow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        SyncSliderWidths();
     }
 
     string? LatencyId => Selected?.Id ?? panel?.Current ?? panel?.Last;
@@ -299,6 +451,25 @@ public sealed partial class MainWindow
             if (draggingLatency) break;
         }
         if (!closed && !pendingLatency.HasValue && !refreshing) SyncLatency();
+    }
+
+    Task FlushLatencyOnCloseAsync()
+    {
+        if (pendingLatency is not { } edit)
+        {
+            return Task.CompletedTask;
+        }
+        pendingLatency = null;
+        return Task.Run(async () =>
+        {
+            try
+            {
+                await Wire.Send(new Command("latency", edit.Id, edit.Value)).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        });
     }
 
     void OpenLogsClick(object sender, RoutedEventArgs e) => SelectPage(AppPage.Logs);

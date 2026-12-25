@@ -370,11 +370,15 @@ public sealed partial class MainWindow
             finishes.ItemsSource = product.Colors.Select(c => c.Name).ToArray();
             finishes.SelectedIndex = Math.Max(index, 0);
             var image = new Image { Height = 104, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center };
-            void Preview()
+            int previewRequestId = 0;
+            async void Preview()
             {
                 if (finishes.SelectedIndex >= 0 && product.ImageUri(product.Colors[finishes.SelectedIndex].Key) is { } uri)
                 {
-                    image.Source = new BitmapImage(uri) { DecodePixelHeight = 200 };
+                    int id = ++previewRequestId;
+                    double scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                    var source = await SpeakerImageHelper.LoadAsync(uri, 104, scale);
+                    if (id == previewRequestId) image.Source = source;
                 }
             }
             finishes.SelectionChanged += (_, _) => Preview();

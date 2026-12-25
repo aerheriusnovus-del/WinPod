@@ -1,5 +1,6 @@
 const STATUS_URL = "http://127.0.0.1:47891/status";
 const POLL_MS = 1500;
+const MAX_DELAY_MS = 2000;
 
 const DEFAULT_PREFS = {
   enabled: true,
@@ -52,9 +53,9 @@ function computeDelayForHost(host) {
   if (prefs.autoFollow) {
     if (!winpodStatus.online || !winpodStatus.active) return 0;
     const base = winpodStatus.effective_delay_ms ?? 0;
-    return clamp(base + prefs.manualOffsetMs, 0, 800);
+    return clamp(base + prefs.manualOffsetMs, 0, MAX_DELAY_MS);
   }
-  return clamp(prefs.manualDelayMs, 0, 800);
+  return clamp(prefs.manualDelayMs, 0, MAX_DELAY_MS);
 }
 
 function updateBadge() {
@@ -62,10 +63,10 @@ function updateBadge() {
   if (prefs.enabled) {
     if (prefs.autoFollow) {
       badgeDelay = winpodStatus.online && winpodStatus.active
-        ? clamp((winpodStatus.effective_delay_ms ?? 0) + prefs.manualOffsetMs, 0, 800)
+        ? clamp((winpodStatus.effective_delay_ms ?? 0) + prefs.manualOffsetMs, 0, MAX_DELAY_MS)
         : 0;
     } else {
-      badgeDelay = clamp(prefs.manualDelayMs, 0, 800);
+      badgeDelay = clamp(prefs.manualDelayMs, 0, MAX_DELAY_MS);
     }
   }
   const text = badgeDelay > 0 ? String(badgeDelay) : "";
@@ -248,7 +249,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (typeof next.enabled === "boolean") prefs.enabled = next.enabled;
       if (typeof next.autoFollow === "boolean") prefs.autoFollow = next.autoFollow;
       if (Number.isFinite(next.manualOffsetMs)) prefs.manualOffsetMs = clamp(next.manualOffsetMs, -300, 500);
-      if (Number.isFinite(next.manualDelayMs)) prefs.manualDelayMs = clamp(next.manualDelayMs, 0, 800);
+      if (Number.isFinite(next.manualDelayMs)) prefs.manualDelayMs = clamp(next.manualDelayMs, 0, MAX_DELAY_MS);
       if (next.disabledHosts && typeof next.disabledHosts === "object") prefs.disabledHosts = next.disabledHosts;
       await chrome.storage.local.set(prefs);
       broadcastState();
@@ -262,7 +263,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (prefs.autoFollow) {
         prefs.manualOffsetMs = clamp(prefs.manualOffsetMs + delta, -300, 500);
       } else {
-        prefs.manualDelayMs = clamp(prefs.manualDelayMs + delta, 0, 800);
+        prefs.manualDelayMs = clamp(prefs.manualDelayMs + delta, 0, MAX_DELAY_MS);
       }
       await chrome.storage.local.set(prefs);
       broadcastState();

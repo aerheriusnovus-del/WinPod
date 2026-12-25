@@ -39,6 +39,8 @@ pub struct Packetizer {
     retention: Duration,
     latency: Duration,
     alac: Option<Box<alac_encoder::AlacEncoder>>,
+    alac_pcm: Vec<u8>,
+    alac_encoded: Vec<u8>,
 }
 impl Packetizer {
     pub fn new(key: [u8; 32], seq: u16, timestamp: u32, ssrc: u32) -> Self {
@@ -55,12 +57,16 @@ impl Packetizer {
             retention: Duration::from_secs(1),
             latency: Duration::from_millis(150),
             alac: None,
+            alac_pcm: Vec::new(),
+            alac_encoded: Vec::new(),
         }
     }
     pub fn enable_alac(&mut self) {
         self.alac = Some(Box::new(alac_encoder::AlacEncoder::new(
             &alac_encoder::FormatDescription::alac(self.rate as f64, FRAMES as u32, 2),
         )));
+        self.alac_pcm = vec![0; PCM_BYTES];
+        self.alac_encoded = vec![0; PCM_BYTES + 64];
     }
     pub fn packet(&mut self, pcm: &[u8], first: bool) -> Result<Vec<u8>> {
         let now = Instant::now();
@@ -85,21 +91,27 @@ impl Packetizer {
         deadline: Instant,
     ) -> Result<Vec<u8>> {
         ensure!(pcm.len() == PCM_BYTES, "wrong PCM packet length");
-        let mut out = vec![0x80, if first { 0xe0 } else { 0x60 }];
+        let mut out = Vec::with_capacity(12 + PCM_BYTES + 24);
+        out.push(0x80);
+        out.push(if first { 0xe0 } else { 0x60 });
         out.extend(self.seq.to_be_bytes());
         out.extend(self.timestamp.to_be_bytes());
         out.extend(self.ssrc.to_be_bytes());
         let nonce = self.cipher.counter();
         let audio = if let Some(encoder) = &mut self.alac {
-            let little: Vec<u8> = pcm
-                .chunks_exact(2)
-                .flat_map(|bytes| [bytes[1], bytes[0]])
-                .collect();
+            if self.alac_pcm.len() != PCM_BYTES {
+                self.alac_pcm.resize(PCM_BYTES, 0);
+            }
+            if self.alac_encoded.len() < PCM_BYTES + 64 {
+                self.alac_encoded.resize(PCM_BYTES + 64, 0);
+            }
+            for (dst, src) in self.alac_pcm.chunks_exact_mut(2).zip(pcm.chunks_exact(2)) {
+                dst[0] = src[1];
+                dst[1] = src[0];
+            }
             let format = alac_encoder::FormatDescription::pcm::<i16>(self.rate as f64, 2);
-            let mut encoded = vec![0; PCM_BYTES + 64];
-            let length = encoder.encode(&format, &little, &mut encoded);
-            encoded.truncate(length);
-            self.cipher.encrypt(&encoded, &out[4..12])?
+            let length = encoder.encode(&format, &self.alac_pcm, &mut self.alac_encoded);
+            self.cipher.encrypt(&self.alac_encoded[..length], &out[4..12])?
         } else {
             self.cipher.encrypt(pcm, &out[4..12])?
         };

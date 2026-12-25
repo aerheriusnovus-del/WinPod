@@ -5,12 +5,26 @@ use std::{collections::VecDeque, io, time::{Duration, Instant}};
 
 // Cover the useful playback budget, rather than discarding at 80 ms while
 // a datagram could still arrive in time. Cap long-latency sessions as well.
-const CAPACITY: usize = 32;
-const MAX_AGE: Duration = Duration::from_millis(200);
+const CAPACITY: usize = 48;
+const MAX_AGE: Duration = Duration::from_millis(300);
 const ARRIVAL_MARGIN: Duration = Duration::from_millis(20);
 
 pub(crate) fn transient(error: &io::Error) -> bool {
-    matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
+    if matches!(
+        error.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted | io::ErrorKind::OutOfMemory
+    ) {
+        return true;
+    }
+    #[cfg(windows)]
+    if error.raw_os_error() == Some(10055) {
+        return true;
+    }
+    #[cfg(not(windows))]
+    if matches!(error.raw_os_error(), Some(105 | 55)) {
+        return true;
+    }
+    false
 }
 
 #[derive(Default, Serialize)]
@@ -96,6 +110,27 @@ mod tests {
         assert_eq!(q.len(), 0); assert_eq!(q.stats.expired, 1);
     }
     #[test]
+    fn wsaenobufs_is_transient_and_recovers() {
+        let now = Instant::now();
+        let mut q = MediaRetry::default();
+        q.enqueue(vec![0x80, 0x60, 0x01, 0x02, 0x03], now, now + Duration::from_millis(240));
+        let err = if cfg!(windows) {
+            io::Error::from_raw_os_error(10055)
+        } else {
+            io::Error::from(io::ErrorKind::OutOfMemory)
+        };
+        assert!(transient(&err));
+        assert_eq!(q.service_one(now, |_| Err(io::Error::from_raw_os_error(err.raw_os_error().unwrap_or(10055)))), RetryResult::Blocked);
+        assert_eq!(q.len(), 1);
+        assert_eq!(q.service_one(now + Duration::from_millis(4), |bytes| {
+            assert_eq!(bytes, &[0x80, 0x60, 0x01, 0x02, 0x03]);
+            Ok(bytes.len())
+        }), RetryResult::Sent);
+        assert_eq!(q.len(), 0);
+        assert_eq!(q.stats.recovered, 1);
+        assert_eq!(q.stats.errors, 1);
+    }
+    #[test]
     fn low_latency_playback_deadline_takes_precedence() {
         let now = Instant::now(); let mut q = MediaRetry::default();
         q.enqueue(vec![1], now, now + Duration::from_millis(25));
@@ -106,9 +141,10 @@ mod tests {
     #[test]
     fn queue_is_bounded_and_retains_newer_audio() {
         let now = Instant::now(); let mut q = MediaRetry::default();
-        for i in 0..40 { q.enqueue(vec![i], now, now + Duration::from_millis(200)); }
-        assert_eq!(q.len(), CAPACITY); assert_eq!(q.stats.overflow, (40 - CAPACITY) as u64);
-        q.service_one(now, |bytes| { assert_eq!(bytes, &[(40 - CAPACITY) as u8]); Ok(bytes.len()) });
+        let total = CAPACITY + 8;
+        for i in 0..total { q.enqueue(vec![i as u8], now, now + Duration::from_millis(200)); }
+        assert_eq!(q.len(), CAPACITY); assert_eq!(q.stats.overflow, (total - CAPACITY) as u64);
+        q.service_one(now, |bytes| { assert_eq!(bytes, &[(total - CAPACITY) as u8]); Ok(bytes.len()) });
     }
     #[test]
     fn permanent_errors_and_partial_datagrams_do_not_retry_forever() {

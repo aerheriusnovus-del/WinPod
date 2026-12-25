@@ -82,7 +82,7 @@ function render(resp) {
   } else {
     sliderTitle.textContent = "手动固定画面延迟";
     delaySlider.min = "0";
-    delaySlider.max = "800";
+    delaySlider.max = "2000";
     delaySlider.value = String(prefs.manualDelayMs);
     sliderValue.textContent = `${prefs.manualDelayMs} ms`;
   }

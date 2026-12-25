@@ -22,7 +22,10 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="1.8.260803003" />
     <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="1.8.25122902" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="1.8.260921001" />
+    <Compile Include="../Core/ImageDownscaler.cs" />
+    <Compile Include="../Core/PendingSaveCoalescer.cs" />
     <Compile Include="../Core/SliderWheelMath.cs" />
+    <Compile Include="../Core/TelemetryStats.cs" />
     <Compile Include="../Shared/Protocol.cs" />
     <Compile Include="../Shared/Studio.cs" />
     <Compile Include="../Shared/UpdateChecker.cs" />

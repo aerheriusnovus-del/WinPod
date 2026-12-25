@@ -11,6 +11,48 @@
   const controllers = new Map();
   const observedRoots = new WeakSet();
 
+  const MAX_TOTAL_BUFFER_BYTES = 256 * 1024 * 1024;
+  const MIN_PER_MEDIA_BUDGET_BYTES = 32 * 1024 * 1024;
+  const BYTES_PER_PIXEL = 4;
+  const MAX_QUEUE_FRAMES = 240;
+  const WEBGL_HOOK_STORAGE_KEY = "__winpod_sync_webgl_active";
+  const WEBGL_HOOK_EVENT = "winpod-webgl-hook-state";
+  const IS_BILIBILI = /(^|\.)bilibili\.com$/i.test(location.hostname || "");
+
+  function estimateBitmapBytes(w, h) {
+    return Math.max(0, (w | 0) * (h | 0) * BYTES_PER_PIXEL);
+  }
+
+  function computeCaptureDimensions(sw, sh, delayMs, estimatedFps, budgetBytes) {
+    const baseW = sw > 1920 ? 1920 : Math.max(2, sw | 0);
+    const baseH = sw > 1920
+      ? Math.max(2, Math.round((1920 * sh) / sw))
+      : Math.max(2, sh | 0);
+    const fps = Math.min(240, Math.max(15, Number(estimatedFps) || 60));
+    const targetFrames = Math.max(4, Math.ceil((Math.max(0, delayMs) / 1000) * fps) + 4);
+    const safeBudget = Math.max(MIN_PER_MEDIA_BUDGET_BYTES, Number(budgetBytes) || MAX_TOTAL_BUFFER_BYTES);
+    const maxBytesPerFrame = Math.max(160 * 90 * BYTES_PER_PIXEL, Math.floor(safeBudget / targetFrames));
+    const baseBytes = estimateBitmapBytes(baseW, baseH);
+    if (baseBytes <= maxBytesPerFrame) {
+      return { width: baseW, height: baseH, resize: baseW !== sw || baseH !== sh };
+    }
+    const scale = Math.sqrt(maxBytesPerFrame / baseBytes);
+    const width = Math.max(160, Math.floor((baseW * scale) / 2) * 2);
+    const height = Math.max(90, Math.floor((baseH * scale) / 2) * 2);
+    return { width, height, resize: width !== sw || height !== sh };
+  }
+
+  function updateWebglHookState(active) {
+    if (!IS_BILIBILI) return;
+    const enabled = Boolean(active);
+    try {
+      window.localStorage?.setItem(WEBGL_HOOK_STORAGE_KEY, enabled ? "1" : "0");
+    } catch {}
+    try {
+      window.dispatchEvent(new CustomEvent(WEBGL_HOOK_EVENT, { detail: { active: enabled } }));
+    } catch {}
+  }
+
   function isExtensionAlive() {
     try {
       return typeof chrome !== "undefined" && Boolean(chrome.runtime?.id);
@@ -55,6 +97,9 @@
       this.kind = kind; // "video" | "canvas"
       this.hostEl = kind === "canvas" ? (el.closest?.("bwp-video, .bpx-player-video-wrap") || el.getRootNode?.().host || null) : null;
       this.queue = [];
+      this.queueBytes = 0;
+      this.lastCaptureTs = 0;
+      this.estimatedFps = 60;
       this.canvas = null;
       this.ctx = null;
       this.delayMs = 0;
@@ -196,6 +241,8 @@
         const entry = this.queue.shift();
         try { entry.bitmap.close(); } catch {}
       }
+      this.queueBytes = 0;
+      this.lastCaptureTs = 0;
       this.lastDrawn = null;
     }
 
@@ -270,6 +317,15 @@
       }
     }
 
+    getBudgetBytes() {
+      let activeControllers = 0;
+      for (const ctrl of controllers.values()) {
+        if (ctrl.active) activeControllers++;
+      }
+      const divisor = Math.max(1, activeControllers);
+      return Math.max(MIN_PER_MEDIA_BUDGET_BYTES, Math.floor(MAX_TOTAL_BUFFER_BYTES / divisor));
+    }
+
     async captureFrame() {
       if (this.capturing) return;
       const sw = this.kind === "video" ? this.el.videoWidth : this.el.width;
@@ -279,11 +335,21 @@
 
       this.capturing = true;
       const capturedAt = performance.now();
+      if (this.lastCaptureTs > 0) {
+        const dt = capturedAt - this.lastCaptureTs;
+        if (dt >= 3 && dt <= 250) {
+          const instFps = 1000 / dt;
+          this.estimatedFps = Math.min(240, Math.max(15, this.estimatedFps * 0.8 + instFps * 0.2));
+        }
+      }
+      this.lastCaptureTs = capturedAt;
       try {
-        const bitmap = sw > 1920
+        const budgetBytes = this.getBudgetBytes();
+        const target = computeCaptureDimensions(sw, sh, this.delayMs, this.estimatedFps, budgetBytes);
+        const bitmap = target.resize
           ? await createImageBitmap(this.el, {
-              resizeWidth: 1920,
-              resizeHeight: Math.max(2, Math.round((1920 * sh) / sw)),
+              resizeWidth: target.width,
+              resizeHeight: target.height,
               resizeQuality: "medium"
             })
           : await createImageBitmap(this.el);
@@ -292,10 +358,13 @@
           bitmap.close();
           return;
         }
-        this.queue.push({ time: capturedAt, bitmap });
-        const maxQueue = Math.min(240, Math.max(80, Math.ceil((this.delayMs / 1000) * 240) + 16));
-        while (this.queue.length > maxQueue) {
+        const bytes = estimateBitmapBytes(bitmap.width || target.width, bitmap.height || target.height);
+        this.queue.push({ time: capturedAt, bitmap, bytes });
+        this.queueBytes += bytes;
+        const maxQueue = Math.min(MAX_QUEUE_FRAMES, Math.max(16, Math.ceil((this.delayMs / 1000) * Math.max(60, this.estimatedFps)) + 16));
+        while (this.queue.length > 1 && (this.queueBytes > budgetBytes || this.queue.length > maxQueue)) {
           const evicted = this.queue.shift();
+          this.queueBytes = Math.max(0, this.queueBytes - (evicted.bytes || 0));
           try { evicted.bitmap.close(); } catch {}
         }
       } catch (err) {
@@ -326,6 +395,7 @@
 
       while (this.queue.length >= 2 && this.queue[1].time <= targetTime) {
         const obsolete = this.queue.shift();
+        this.queueBytes = Math.max(0, this.queueBytes - (obsolete.bytes || 0));
         try { obsolete.bitmap.close(); } catch {}
       }
 
@@ -420,6 +490,12 @@
       port.onMessage.addListener((msg) => {
         if (msg?.type === "state") {
           desiredDelayMs = Number(msg.delayMs) || 0;
+          const hookActive = Boolean(
+            msg.prefs?.enabled &&
+            !(location.hostname && msg.prefs?.disabledHosts?.[location.hostname]) &&
+            (!msg.prefs?.autoFollow || (msg.winpod?.online && msg.winpod?.active))
+          );
+          updateWebglHookState(hookActive);
           for (const ctrl of controllers.values()) {
             ctrl.setDelay(desiredDelayMs);
           }
@@ -533,6 +609,7 @@
       ctrl.destroy();
     }
     controllers.clear();
+    updateWebglHookState(false);
     if (port) {
       try { port.disconnect(); } catch {}
       port = null;

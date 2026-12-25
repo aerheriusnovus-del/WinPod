@@ -31,7 +31,10 @@ internal sealed class StudioMixer
 
     string Config => Path.Combine(data, "audio-studio.json");
     string Recovery => Path.Combine(data, "output-recovery.json");
-    public bool NeedsTracking => settings.Apps.Count != 0;
+    internal static bool HasEffectiveRule(MixRule rule) =>
+        StudioRouting.HasEffectiveRule(rule.Output, rule.Volume, rule.Eq.Enabled, rule.Eq.HasEffect);
+
+    public bool NeedsTracking => relays.Count > 0 || assigned.Count > 0 || settings.Apps.Values.Any(HasEffectiveRule);
 
     public StudioMixer()
     {
@@ -563,6 +566,15 @@ internal sealed class StudioMixer
         }
     }
 
+    void ApplyRelayGains(string key, EqProfile eq)
+    {
+        double[] gains = [eq.Preamp, .. eq.Bands];
+        foreach (var r in relays.Values.Where(r => r.App.Equals(key, StringComparison.OrdinalIgnoreCase)))
+        {
+            wp_eq_set(r.Handle, gains);
+        }
+    }
+
     public void SetRule(string key, MixRule rule)
     {
         rule.Eq.Validate();
@@ -602,33 +614,23 @@ internal sealed class StudioMixer
             appliedVolumes.Remove(entry);
         }
 
-        settings.Apps[key] = rule;
-        try
-        {
-            Track();
-            double[] gains = [rule.Eq.Preamp, .. rule.Eq.Bands];
-            foreach (var r in relays.Values.Where(r => r.App == key))
+        StudioRouting.ExecuteRuleUpdate(
+            applyState: () => settings.Apps[key] = rule,
+            track: Track,
+            persist: () => Write(Config, settings),
+            applyLiveGains: () => ApplyRelayGains(key, rule.Eq),
+            restoreState: () =>
             {
-                wp_eq_set(r.Handle, gains);
-            }
-            Write(Config, settings);
-        }
-        catch
-        {
-            settings.Apps[key] = previous;
-            assigned.Clear();
-            try
-            {
-                Track();
-            }
-            finally
+                settings.Apps[key] = previous;
+                assigned.Clear();
+            },
+            restoreLiveGains: () => ApplyRelayGains(key, previous.Eq),
+            finalizeRollback: () =>
             {
                 if (prior == null)
                 {
                     settings.Apps.Remove(key);
                 }
-            }
-            throw;
-        }
+            });
     }
 }

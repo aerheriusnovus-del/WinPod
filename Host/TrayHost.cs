@@ -124,6 +124,7 @@ internal sealed class TrayHost : ApplicationContext
             {
                 await Audio(mixer.Track);
                 lastTrackingError = null;
+                tracking.Enabled = mixer.NeedsTracking;
             }
             catch (Exception e)
             {

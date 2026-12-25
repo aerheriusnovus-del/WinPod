@@ -115,6 +115,80 @@ public class StudioRoutingTests
     }
 
     [Theory]
+    [InlineData("default", null, false, false, false)]
+    [InlineData("default", 100, false, false, false)]
+    [InlineData("DEFAULT", 100, true, false, false)]
+    [InlineData("default", 100, false, true, false)]
+    [InlineData("speaker", 100, false, false, true)]
+    [InlineData("homepod", null, false, false, true)]
+    [InlineData("default", 80, false, false, true)]
+    [InlineData("default", 0, false, false, true)]
+    [InlineData("default", 100, true, true, true)]
+    public void HasEffectiveRule_SkipsInertDefaultRules(string output, int? volume, bool eqEnabled, bool eqHasEffect, bool expected)
+    {
+        Assert.Equal(expected, StudioRouting.HasEffectiveRule(output, volume, eqEnabled, eqHasEffect));
+    }
+
+    [Fact]
+    public void ExecuteRuleUpdate_PersistsBeforeLiveGains_AndRestoresLiveGainsOnFailure()
+    {
+        var order = new List<string>();
+        double savedGain = 2.0;
+        double liveGain = 2.0;
+        bool finalized = false;
+
+        StudioRouting.ExecuteRuleUpdate(
+            applyState: () => { order.Add("applyState"); savedGain = 6.0; },
+            track: () => order.Add("track"),
+            persist: () => order.Add("persist"),
+            applyLiveGains: () => { order.Add("applyLiveGains"); liveGain = 6.0; },
+            restoreState: () => order.Add("restoreState"),
+            restoreLiveGains: () => order.Add("restoreLiveGains"),
+            finalizeRollback: () => finalized = true);
+
+        Assert.Equal(["applyState", "track", "persist", "applyLiveGains"], order);
+        Assert.Equal(6.0, savedGain);
+        Assert.Equal(6.0, liveGain);
+        Assert.False(finalized);
+
+        // When persist fails on an existing healthy relay, live gain must never stay at new value.
+        savedGain = 2.0;
+        liveGain = 2.0;
+        order.Clear();
+        Assert.Throws<IOException>(() => StudioRouting.ExecuteRuleUpdate(
+            applyState: () => { order.Add("applyState"); savedGain = 8.0; },
+            track: () => order.Add("track"),
+            persist: () => { order.Add("persist"); throw new IOException("disk full"); },
+            applyLiveGains: () => { order.Add("applyLiveGains"); liveGain = 8.0; },
+            restoreState: () => { order.Add("restoreState"); savedGain = 2.0; },
+            restoreLiveGains: () => { order.Add("restoreLiveGains"); liveGain = 2.0; },
+            finalizeRollback: () => { order.Add("finalize"); finalized = true; }));
+
+        Assert.Equal(["applyState", "track", "persist", "restoreState", "track", "restoreLiveGains", "finalize"], order);
+        Assert.Equal(2.0, savedGain);
+        Assert.Equal(2.0, liveGain);
+        Assert.True(finalized);
+
+        // When applyLiveGains itself throws after persist, live gain is still rolled back to previous value.
+        savedGain = 2.0;
+        liveGain = 2.0;
+        order.Clear();
+        finalized = false;
+        Assert.Throws<InvalidOperationException>(() => StudioRouting.ExecuteRuleUpdate(
+            applyState: () => { order.Add("applyState"); savedGain = 9.0; },
+            track: () => order.Add("track"),
+            persist: () => order.Add("persist"),
+            applyLiveGains: () => { order.Add("applyLiveGains"); liveGain = 9.0; throw new InvalidOperationException("eq write failed"); },
+            restoreState: () => { order.Add("restoreState"); savedGain = 2.0; },
+            restoreLiveGains: () => { order.Add("restoreLiveGains"); liveGain = 2.0; },
+            finalizeRollback: () => { order.Add("finalize"); finalized = true; }));
+
+        Assert.Equal(2.0, savedGain);
+        Assert.Equal(2.0, liveGain);
+        Assert.True(finalized);
+    }
+
+    [Theory]
     [InlineData("VB-Audio Virtual Cable", true)]
     [InlineData("VB-Audio Hi-Fi Cable", true)]
     [InlineData("VB-Audio Cable A", true)]

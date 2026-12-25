@@ -414,7 +414,7 @@ impl Member {
         }
         self.closed = true;
         self.feedback.take();
-        if self.session_started {
+        if self.session_started && self.health.check().is_ok() {
             let _ = self.conn.lock().unwrap().finish_session(&self.uri);
         }
         self.events.take();
@@ -457,6 +457,8 @@ pub fn run_with_volume(
     let _timer = crate::wasapi::TimerResolution::new();
     #[cfg(windows)]
     let _priority = crate::wasapi::Mmcss::new();
+    #[cfg(windows)]
+    let waiter = crate::wasapi::HighResWaiter::new();
     let clock = Clock::new();
     let peers: Vec<_> = options.peers.iter().map(|p| p.host).collect();
     let ntp = if options.timing == "ntp" {
@@ -507,6 +509,7 @@ pub fn run_with_volume(
         cancel.check()?;
         thread::sleep(Duration::from_millis(1));
     }
+    live.trim_to_target();
     let start = Instant::now();
     let latency = options.latency_ms * rate / 1000;
     let mut schedule = MediaSchedule::new(start, rate);
@@ -535,12 +538,18 @@ pub fn run_with_volume(
             let deadline = schedule.deadline();
             let now = Instant::now();
             if now < deadline {
-                // Use spare time between new packets for bounded local-send recovery.
+                // Use spare time between new packets for bounded local-send recovery and receiver retransmits.
                 for member in &mut members {
                     member.media.service_media_retries(deadline, &member.health)?;
+                    member.media.service_retransmits();
                 }
                 let remaining = deadline.saturating_duration_since(Instant::now());
-                if !remaining.is_zero() { thread::sleep(remaining.min(Duration::from_millis(2))); }
+                if !remaining.is_zero() {
+                    #[cfg(windows)]
+                    waiter.sleep(remaining.min(Duration::from_millis(4)));
+                    #[cfg(not(windows))]
+                    thread::sleep(remaining.min(Duration::from_millis(2)));
+                }
                 continue;
             }
             let skipped = schedule.recover(now, true)?;

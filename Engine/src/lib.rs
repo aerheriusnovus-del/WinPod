@@ -15,5 +15,6 @@ pub mod live;
 pub mod credentials;
 
 pub mod transport;
+pub mod net_qos;
 mod media_retry;
 pub mod volume;

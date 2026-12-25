@@ -102,13 +102,13 @@ internal static class Wire
             PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
-        await pipe.ConnectAsync(3000, timeout.Token);
+        await pipe.ConnectAsync(3000, timeout.Token).ConfigureAwait(false);
 
         using var output = new StreamWriter(pipe, Utf8, leaveOpen: true) { AutoFlush = true };
         using var input = new StreamReader(pipe, Utf8, leaveOpen: true);
 
-        await output.WriteLineAsync(JsonSerializer.Serialize(command).AsMemory(), timeout.Token);
-        var line = await input.ReadLineAsync(timeout.Token) ?? throw new EndOfStreamException();
+        await output.WriteLineAsync(JsonSerializer.Serialize(command).AsMemory(), timeout.Token).ConfigureAwait(false);
+        var line = await input.ReadLineAsync(timeout.Token).ConfigureAwait(false) ?? throw new EndOfStreamException();
         return JsonSerializer.Deserialize<Reply>(line) ?? throw new InvalidDataException();
     }
 }

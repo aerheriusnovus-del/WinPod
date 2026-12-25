@@ -80,6 +80,46 @@ public static class StudioRouting
         return new SelectedEndpoints(cable, speaker, aux, directMode);
     }
 
+    public static bool HasEffectiveRule(string? output, int? volume, bool eqEnabled, bool eqHasEffect) =>
+        !string.Equals(output, "default", StringComparison.OrdinalIgnoreCase) ||
+        (volume is int v && v != 100) ||
+        (eqEnabled && eqHasEffect);
+
+    /// <summary>
+    /// Applies a mixer rule update and rolls back both persisted state and live EQ gains on failure.
+    /// </summary>
+    public static void ExecuteRuleUpdate(
+        Action applyState,
+        Action track,
+        Action persist,
+        Action applyLiveGains,
+        Action restoreState,
+        Action restoreLiveGains,
+        Action finalizeRollback)
+    {
+        try
+        {
+            applyState();
+            track();
+            persist();
+            applyLiveGains();
+        }
+        catch
+        {
+            restoreState();
+            try
+            {
+                track();
+                restoreLiveGains();
+            }
+            finally
+            {
+                finalizeRollback();
+            }
+            throw;
+        }
+    }
+
     public static string? ResolveEqBus(
         IReadOnlyList<ClassifiedOutput> outputs,
         SelectedEndpoints endpoints,

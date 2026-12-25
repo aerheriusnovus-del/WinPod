@@ -125,7 +125,7 @@ try {
                 Assert ($rect.Left -ge $viewport.Left-1 -and $rect.Right -le $viewport.Right+1) 'Playback detail outside the horizontal viewport'
             }
             Assert ($edit.Bottom -le $volume.Top+1 -and $connect.Bottom -le $volume.Top+1) 'Hero banner overlaps control panel'
-            Assert ($volume.Bottom -le $field.Top+1 -and $field.Bottom -le $slider.Bottom) 'Volume row overlaps latency row'
+            Assert ($volume.Bottom -le $field.Top+1 -and $volume.Bottom -le $slider.Top+1 -and $field.Right -le $slider.Left+1) 'Volume row overlaps latency row or latency slider is not placed beside latency input'
             Assert ($slider.Bottom -le $recent.Top+1) 'Control panel overlaps companion cards'
             if($sideBySide){
                 $liveLat=(Element 'LiveLatencyValue').Current.BoundingRectangle

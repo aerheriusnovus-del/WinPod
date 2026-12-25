@@ -98,6 +98,23 @@ impl PtpMaster {
         let general = UdpSocket::bind("0.0.0.0:320").context("PTP general port 320 unavailable")?;
         event.set_nonblocking(true)?;
         general.set_nonblocking(true)?;
+        let mut qos_flows = Vec::with_capacity(peers.len() * 2);
+        for peer in &peers {
+            if let Some(flow) = crate::net_qos::attach_udp_peer(
+                &event,
+                (*peer, 319).into(),
+                crate::net_qos::TrafficClass::Voice,
+            ) {
+                qos_flows.push(flow);
+            }
+            if let Some(flow) = crate::net_qos::attach_udp_peer(
+                &general,
+                (*peer, 320).into(),
+                crate::net_qos::TrafficClass::Voice,
+            ) {
+                qos_flows.push(flow);
+            }
+        }
         let clock_id = rand::random::<u64>() & 0x7fff_ffff_ffff_ffff;
         let received = Arc::new(AtomicU64::new(0));
         let rx = received.clone();
@@ -106,6 +123,9 @@ impl PtpMaster {
         let worker = thread::Builder::new()
             .name("airplay-ptp".into())
             .spawn(move || {
+                #[cfg(windows)]
+                let _priority = crate::wasapi::Mmcss::new();
+                let _qos_flows = qos_flows;
                 let mut seq = 0u16;
                 let mut last_announce = Instant::now() - Duration::from_secs(2);
                 let mut next_sync = Instant::now();
@@ -167,7 +187,7 @@ impl PtpMaster {
                             }
                         }
                     }
-                    thread::sleep(Duration::from_millis(2));
+                    thread::sleep(Duration::from_millis(1));
                 }
             })?;
         Ok(Self {
