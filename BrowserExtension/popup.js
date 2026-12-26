@@ -31,21 +31,22 @@ function send(message) {
 function render(resp) {
   if (!resp) return;
   state = resp;
-  const { prefs, winpod, delayMs, drmBlocked, pageConnected, mediaCount, activeCount, framesDrawn, kind } = resp;
+  const { prefs, delayMs, drmBlocked, pageConnected, mediaCount, activeCount, framesDrawn, kind } = resp;
+  const airtoss = resp.airtoss ?? resp.winpod;
 
-  if (winpod.online && winpod.active) {
+  if (airtoss.online && airtoss.active) {
     statusPill.textContent = "已连接";
     statusPill.className = "pill on";
-    const calText = winpod.calibrated_offset_ms != null ? `已校准 ${winpod.calibrated_offset_ms} ms` : `目标 ${winpod.latency_ms} ms`;
-    deviceLine.textContent = `${winpod.device || "HomePod"} · ${calText}`;
-  } else if (winpod.online) {
-    statusPill.textContent = winpod.status || "未连接";
+    const calText = airtoss.calibrated_offset_ms != null ? `已校准 ${airtoss.calibrated_offset_ms} ms` : `目标 ${airtoss.latency_ms} ms`;
+    deviceLine.textContent = `${airtoss.device || "HomePod"} · ${calText}`;
+  } else if (airtoss.online) {
+    statusPill.textContent = airtoss.status || "未连接";
     statusPill.className = "pill";
-    deviceLine.textContent = "WinPod 待机中（未输出到 HomePod）";
+    deviceLine.textContent = "AirToss 待机中（未输出到 HomePod）";
   } else {
     statusPill.textContent = "离线";
     statusPill.className = "pill";
-    deviceLine.textContent = "未检测到本机 WinPod，可在下方手动设置延迟";
+    deviceLine.textContent = "未检测到本机 AirToss，可在下方手动设置延迟";
   }
 
   effectiveDelay.textContent = `${delayMs} ms`;

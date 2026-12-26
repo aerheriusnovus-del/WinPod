@@ -12,7 +12,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <ProjectReference Include="../Core/WinPod.Core.csproj"/>
+    <ProjectReference Include="../Core/AirToss.Core.csproj"/>
     <Compile Include="../Shared/UpdateChecker.cs"/>
     <Compile Include="../Host/BrowserBridge.cs"/>
   </ItemGroup>

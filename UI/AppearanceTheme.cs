@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using Windows.UI.ViewManagement;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 internal sealed record DeviceAppearance(string? Name, string? Finish);
 

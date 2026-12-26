@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$StagingDir,
     [string]$OutputDir = (Join-Path $PSScriptRoot '..\dist-installer'),
     [switch]$RequirePortableZip,
@@ -24,63 +24,67 @@ $cargoMatch = [regex]::Match($cargoToml, '(?m)^version\s*=\s*"([^"]+)"')
 Assert $cargoMatch.Success 'Could not parse version in Engine/Cargo.toml'
 Assert ($cargoMatch.Groups[1].Value -eq $version) "Engine/Cargo.toml version ($($cargoMatch.Groups[1].Value)) != Directory.Build.props ($version)"
 
-$issText = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'Installer\WinPod.iss')
+$issText = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'Installer\AirToss.iss')
 $issMatch = [regex]::Match($issText, '#define\s+AppVersion\s+"([^"]+)"')
-Assert $issMatch.Success 'Could not parse AppVersion in Installer/WinPod.iss'
-Assert ($issMatch.Groups[1].Value -eq $version) "WinPod.iss AppVersion ($($issMatch.Groups[1].Value)) != Directory.Build.props ($version)"
+Assert $issMatch.Success 'Could not parse AppVersion in Installer/AirToss.iss'
+Assert ($issMatch.Groups[1].Value -eq $version) "AirToss.iss AppVersion ($($issMatch.Groups[1].Value)) != Directory.Build.props ($version)"
 Write-Output "Version aligned at $version"
 
-Write-Output '=== 2. Installer script lifecycle invariants ==='
+Write-Output '=== 2. Installer script lifecycle & legacy WinPod invariants ==='
 $initUninst = [regex]::Match($issText, '(?s)function InitializeUninstall\(\): Boolean;.*?end;')
-Assert $initUninst.Success 'InitializeUninstall not found in WinPod.iss'
-Assert ($initUninst.Value -notmatch 'StopRunningWinPod') 'InitializeUninstall must not stop WinPod before user confirms uninstall'
+Assert $initUninst.Success 'InitializeUninstall not found in AirToss.iss'
+Assert ($initUninst.Value -notmatch 'StopRunningAirToss') 'InitializeUninstall must not stop AirToss before user confirms uninstall'
 
 $curUninst = [regex]::Match($issText, '(?s)procedure CurUninstallStepChanged\(.*?\r?\nbegin\r?\n.*?\r?\nend;')
-Assert $curUninst.Success 'CurUninstallStepChanged not found in WinPod.iss'
-Assert ($curUninst.Value -match 'usUninstall' -and $curUninst.Value -match 'StopRunningWinPod') 'CurUninstallStepChanged must stop WinPod during usUninstall'
+Assert $curUninst.Success 'CurUninstallStepChanged not found in AirToss.iss'
+Assert ($curUninst.Value -match 'usUninstall' -and $curUninst.Value -match 'StopRunningAirToss') 'CurUninstallStepChanged must stop AirToss during usUninstall'
 Assert ($curUninst.Value -match 'AddBackslash\(ExpandConstant\(''\{app\}''\)\)') 'CurUninstallStepChanged must match trailing backslash on Run key cleanup'
 
 $initSetup = [regex]::Match($issText, '(?s)function InitializeSetup\(\): Boolean;.*?begin.*?end;\s*\r?\n\s*procedure CheckUpdateButtonClick')
-Assert $initSetup.Success 'InitializeSetup not found in WinPod.iss'
+Assert $initSetup.Success 'InitializeSetup not found in AirToss.iss'
 Assert ($initSetup.Value -match 'PendingUninstallExe') 'InitializeSetup must defer uninstall via PendingUninstallExe'
-Assert ($initSetup.Value -notmatch 'Exec\(UninstExe') 'InitializeSetup must not execute uninstaller before user proceeds to install'
+Assert ($initSetup.Value -match 'FindLegacyWinPodInstall') 'InitializeSetup must detect legacy WinPod installs'
+Assert ($initSetup.Value -match 'PendingLegacyUninstallExe') 'InitializeSetup must defer legacy WinPod uninstall via PendingLegacyUninstallExe'
+Assert ($initSetup.Value -match '旧名称版本 WinPod') 'InitializeSetup must clearly inform users that WinPod is the legacy name'
+Assert ($initSetup.Value -notmatch 'Exec\(UninstExe' -and $initSetup.Value -notmatch 'Exec\(LegacyUninstExe') 'InitializeSetup must not execute uninstaller before user proceeds to install'
 
 $prepareInstall = [regex]::Match($issText, '(?s)function PrepareToInstall\(.*?\): String;.*?begin.*?end;\s*\r?\n\s*function InitializeUninstall')
-Assert $prepareInstall.Success 'PrepareToInstall not found in WinPod.iss'
-Assert ($prepareInstall.Value -match 'StopRunningWinPod' -and $prepareInstall.Value -match 'PendingUninstallExe' -and $prepareInstall.Value -match '/KEEPDATA') 'PrepareToInstall must stop processes and run deferred uninstall with /KEEPDATA'
+Assert $prepareInstall.Success 'PrepareToInstall not found in AirToss.iss'
+Assert ($prepareInstall.Value -match 'StopRunningAirToss' -and $prepareInstall.Value -match 'PendingUninstallExe' -and $prepareInstall.Value -match 'PendingLegacyUninstallExe' -and $prepareInstall.Value -match '/KEEPDATA') 'PrepareToInstall must stop processes and run deferred/legacy uninstall with /KEEPDATA'
 
-Assert ($issText -match 'IsAllowedReleaseUrl' -and $issText -match 'SessionId') 'WinPod.iss must include release URL allowlist and SessionId process scoping'
-Write-Output 'WinPod.iss lifecycle invariants passed'
+Assert ($issText -match 'LegacyWinPodAppKey') 'AirToss.iss must define LegacyWinPodAppKey for old-name detection'
+Assert ($issText -match 'IsAllowedReleaseUrl' -and $issText -match 'SessionId') 'AirToss.iss must include release URL allowlist and SessionId process scoping'
+Write-Output 'AirToss.iss lifecycle & legacy WinPod invariants passed'
 
 if (-not [string]::IsNullOrWhiteSpace($StagingDir)) {
     $resolvedStaging = (Resolve-Path -LiteralPath $StagingDir).Path
     Write-Output "=== 3. Staging layout, binary versions, and isolated IPC exit ($resolvedStaging) ==="
-    foreach ($rel in 'WinPod.exe', 'UI\WinPod.Window.exe', 'winpod-engine.exe', 'WinPod.Audio.dll', 'BrowserExtension\manifest.json', 'Licenses\LICENSE') {
+    foreach ($rel in 'AirToss.exe', 'UI\AirToss.Window.exe', 'airtoss-engine.exe', 'AirToss.Audio.dll', 'BrowserExtension\manifest.json', 'Licenses\LICENSE') {
         $full = Join-Path $resolvedStaging $rel
         Assert (Test-Path -LiteralPath $full) "Missing staged artifact: $rel"
     }
 
-    foreach ($exe in 'WinPod.exe', 'UI\WinPod.Window.exe') {
+    foreach ($exe in 'AirToss.exe', 'UI\AirToss.Window.exe') {
         $pv = (Get-Item -LiteralPath (Join-Path $resolvedStaging $exe)).VersionInfo.ProductVersion
         Assert ($pv -and $pv.StartsWith($version)) "Unexpected ProductVersion '$pv' for $exe (expected prefix '$version')"
     }
 
-    $engineExe = Join-Path $resolvedStaging 'winpod-engine.exe'
+    $engineExe = Join-Path $resolvedStaging 'airtoss-engine.exe'
     $helloJson = '{"version":1,"id":"ver-check","session_id":"s1","command":"hello","params":{}}' | & $engineExe
-    Assert ($LASTEXITCODE -eq 0) "winpod-engine.exe hello exited with $LASTEXITCODE"
+    Assert ($LASTEXITCODE -eq 0) "airtoss-engine.exe hello exited with $LASTEXITCODE"
     $helloLine = ($helloJson | Select-Object -First 1) | ConvertFrom-Json
-    Assert ($helloLine.event -eq 'hello' -and $helloLine.engine_version -eq $version) "winpod-engine hello mismatch: $($helloLine | ConvertTo-Json -Compress)"
+    Assert ($helloLine.event -eq 'hello' -and $helloLine.engine_version -eq $version) "airtoss-engine hello mismatch: $($helloLine | ConvertTo-Json -Compress)"
 
     $runId = [Guid]::NewGuid().ToString('N')
-    $prevTestEnv = $env:WINPOD_TEST_INSTANCE
-    $env:WINPOD_TEST_INSTANCE = $runId
-    $pipeName = 'WinPod.v1.' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '.' + (Get-Process -Id $PID).SessionId + '.' + $runId
-    $app = Start-Process -FilePath (Join-Path $resolvedStaging 'WinPod.exe') -ArgumentList '--tray' -PassThru -WindowStyle Hidden
+    $prevTestEnv = $env:AIRTOSS_TEST_INSTANCE
+    $env:AIRTOSS_TEST_INSTANCE = $runId
+    $pipeName = 'AirToss.v1.' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '.' + (Get-Process -Id $PID).SessionId + '.' + $runId
+    $app = Start-Process -FilePath (Join-Path $resolvedStaging 'AirToss.exe') -ArgumentList '--tray' -PassThru -WindowStyle Hidden
     try {
         $deadline = [DateTime]::UtcNow.AddSeconds(10)
         $ready = $false
         while ([DateTime]::UtcNow -lt $deadline) {
-            if ($app.HasExited) { throw "Staged WinPod.exe exited prematurely with $($app.ExitCode)" }
+            if ($app.HasExited) { throw "Staged AirToss.exe exited prematurely with $($app.ExitCode)" }
             $probe = [IO.Pipes.NamedPipeClientStream]::new('.', $pipeName, [IO.Pipes.PipeDirection]::InOut)
             try {
                 $probe.Connect(500)
@@ -98,7 +102,7 @@ if (-not [string]::IsNullOrWhiteSpace($StagingDir)) {
             }
             Start-Sleep -Milliseconds 150
         }
-        Assert $ready 'Isolated staged WinPod.exe did not become ready on named pipe'
+        Assert $ready 'Isolated staged AirToss.exe did not become ready on named pipe'
 
         # Verify that disconnecting immediately after sending exit still triggers clean shutdown.
         $exitPipe = [IO.Pipes.NamedPipeClientStream]::new('.', $pipeName, [IO.Pipes.PipeDirection]::InOut)
@@ -111,11 +115,11 @@ if (-not [string]::IsNullOrWhiteSpace($StagingDir)) {
             $exitPipe.Dispose()
         }
 
-        Assert ($app.WaitForExit(8000)) 'Isolated staged WinPod.exe did not exit gracefully after immediate-disconnect exit command'
-        Assert ($app.ExitCode -eq 0) "Isolated staged WinPod.exe exited with code $($app.ExitCode)"
+        Assert ($app.WaitForExit(8000)) 'Isolated staged AirToss.exe did not exit gracefully after immediate-disconnect exit command'
+        Assert ($app.ExitCode -eq 0) "Isolated staged AirToss.exe exited with code $($app.ExitCode)"
         Write-Output 'Staged binary versions and isolated IPC shutdown verified'
     } finally {
-        $env:WINPOD_TEST_INSTANCE = $prevTestEnv
+        $env:AIRTOSS_TEST_INSTANCE = $prevTestEnv
         if ($app -and -not $app.HasExited) {
             Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
         }
@@ -124,7 +128,7 @@ if (-not [string]::IsNullOrWhiteSpace($StagingDir)) {
 
 Write-Output '=== 4. Installer and portable package SHA256 verification ==='
 $resolvedOut = (Resolve-Path -LiteralPath $OutputDir).Path
-$setupExe = Join-Path $resolvedOut "WinPod-Setup-$version-x64.exe"
+$setupExe = Join-Path $resolvedOut "AirToss-Setup-$version-x64.exe"
 $setupSha = "$setupExe.sha256"
 Assert (Test-Path -LiteralPath $setupExe) "Missing installer: $setupExe"
 Assert (Test-Path -LiteralPath $setupSha) "Missing installer SHA256: $setupSha"
@@ -133,7 +137,7 @@ $actualExeHash = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.To
 $recordedExeHash = (Get-Content -Raw -LiteralPath $setupSha).Trim().Split(' ', [StringSplitOptions]::RemoveEmptyEntries)[0].ToLowerInvariant()
 Assert ($actualExeHash -eq $recordedExeHash) "Installer SHA256 mismatch: $actualExeHash vs $recordedExeHash"
 
-$portableZip = Join-Path $resolvedOut "WinPod-Portable-$version-x64.zip"
+$portableZip = Join-Path $resolvedOut "AirToss-Portable-$version-x64.zip"
 $portableSha = "$portableZip.sha256"
 if ($RequirePortableZip -or (Test-Path -LiteralPath $portableZip)) {
     Assert (Test-Path -LiteralPath $portableZip) "Missing portable zip: $portableZip"
@@ -146,9 +150,9 @@ if ($RequirePortableZip -or (Test-Path -LiteralPath $portableZip)) {
     $zip = [IO.Compression.ZipFile]::OpenRead($portableZip)
     try {
         $entries = $zip.Entries.FullName
-        Assert ($entries -contains 'WinPod.exe') 'Portable zip missing WinPod.exe'
-        Assert ($entries -contains 'UI/WinPod.Window.exe' -or $entries -contains 'UI\WinPod.Window.exe') 'Portable zip missing UI/WinPod.Window.exe'
-        Assert ($entries -contains 'winpod-engine.exe') 'Portable zip missing winpod-engine.exe'
+        Assert ($entries -contains 'AirToss.exe') 'Portable zip missing AirToss.exe'
+        Assert ($entries -contains 'UI/AirToss.Window.exe' -or $entries -contains 'UI\AirToss.Window.exe') 'Portable zip missing UI/AirToss.Window.exe'
+        Assert ($entries -contains 'airtoss-engine.exe') 'Portable zip missing airtoss-engine.exe'
     } finally {
         $zip.Dispose()
     }
@@ -159,16 +163,16 @@ if ($RequirePortableZip -or (Test-Path -LiteralPath $portableZip)) {
 
 if ($RunSandboxInstall) {
     Write-Output '=== 5. CI Sandbox silent install / upgrade / /KEEPDATA uninstall verification ==='
-    $installDir = Join-Path $env:LOCALAPPDATA 'Programs\WinPod'
-    $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B4E7A2D6-8F1C-4A3E-9C5B-6D2F8E1A7C40}_is1'
-    $dataDir = Join-Path $env:LOCALAPPDATA 'WinPod'
+    $installDir = Join-Path $env:LOCALAPPDATA 'Programs\AirToss'
+    $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7D3F9E4A-2C81-4B6E-9A15-5E8C3F2D7B10}_is1'
+    $dataDir = Join-Path $env:LOCALAPPDATA 'AirToss'
 
     Assert (-not (Test-Path -LiteralPath $installDir)) "Refusing sandbox install: $installDir already exists"
     Assert (-not (Test-Path -LiteralPath $regKey)) 'Refusing sandbox install: Uninstall registry key already exists'
 
     $p1 = Start-Process -FilePath $setupExe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
     Assert ($p1.ExitCode -eq 0) "Silent install failed with exit code $($p1.ExitCode)"
-    Assert (Test-Path -LiteralPath (Join-Path $installDir 'WinPod.exe')) 'Installed WinPod.exe missing'
+    Assert (Test-Path -LiteralPath (Join-Path $installDir 'AirToss.exe')) 'Installed AirToss.exe missing'
     Assert (Test-Path -LiteralPath (Join-Path $installDir 'unins000.exe')) 'Installed unins000.exe missing'
     $regProps = Get-ItemProperty -LiteralPath $regKey
     Assert ($regProps.DisplayVersion -eq $version) "Registry DisplayVersion '$($regProps.DisplayVersion)' != '$version'"

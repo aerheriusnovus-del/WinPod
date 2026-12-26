@@ -1,4 +1,4 @@
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 public sealed record AudioDeviceCandidate(string Id, string FriendlyName, string DriverName);
 

@@ -1,6 +1,6 @@
-using WinPod.Core;
+using AirToss.Core;
 
-namespace WinPod
+namespace AirToss
 {
     internal static class Program
     {
@@ -18,7 +18,7 @@ namespace WinPod
                     }
                     catch (Exception e)
                     {
-                        MessageBox.Show(e.Message, "WinPod");
+                        MessageBox.Show(e.Message, "AirToss");
                     }
                 }
                 return;
@@ -30,6 +30,10 @@ namespace WinPod
 
             ApplicationConfiguration.Initialize();
             L.Initialize(["zh"]);
+            if (!Wire.IsTestInstance)
+            {
+                LegacyMigration.MigrateFromWinPodIfNeeded(Wire.Profile);
+            }
             try
             {
                 using var host = new TrayHost(args.Contains("--tray"));
@@ -37,17 +41,17 @@ namespace WinPod
             }
             catch (Exception e)
             {
-                MessageBox.Show(e.Message, "WinPod");
+                MessageBox.Show(e.Message, "AirToss");
             }
         }
     }
 }
 
-namespace WinPod.Services
+namespace AirToss.Services
 {
     internal static class AppPaths
     {
-        public static string DataDirectory => WinPod.Wire.Profile;
+        public static string DataDirectory => AirToss.Wire.Profile;
         public static Action<string>? Diagnostic;
         public static void Log(string message) => Diagnostic?.Invoke(message);
     }

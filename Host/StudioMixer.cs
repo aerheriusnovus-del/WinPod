@@ -4,9 +4,9 @@ using System.Text;
 using System.Text.Json;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
-using WinPod.Core;
+using AirToss.Core;
 
-namespace WinPod;
+namespace AirToss;
 
 // The host serializes mixer work on MTA workers. The dry EQ bus must be a
 // different render endpoint from the HomePod loopback and the audible output.
@@ -82,25 +82,25 @@ internal sealed class StudioMixer
 
     static void Check(int hr) => Marshal.ThrowExceptionForHR(hr);
 
-    [DllImport("WinPod.Audio", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DllImport("AirToss.Audio", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern int wp_default(string id, int role);
 
-    [DllImport("WinPod.Audio", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DllImport("AirToss.Audio", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern int wp_route(uint pid, string? id);
 
-    [DllImport("WinPod.Audio", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DllImport("AirToss.Audio", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern int wp_eq_start(uint pid, string id, double[] gains, out nint handle);
 
-    [DllImport("WinPod.Audio", ExactSpelling = true)]
+    [DllImport("AirToss.Audio", ExactSpelling = true)]
     static extern void wp_eq_set(nint h, double[] gains);
 
-    [DllImport("WinPod.Audio", ExactSpelling = true)]
+    [DllImport("AirToss.Audio", ExactSpelling = true)]
     static extern int wp_eq_status(nint h);
 
-    [DllImport("WinPod.Audio", ExactSpelling = true)]
+    [DllImport("AirToss.Audio", ExactSpelling = true)]
     static extern void wp_eq_stop(nint h);
 
-    [DllImport("WinPod.Audio", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DllImport("AirToss.Audio", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern int wp_readroute(uint pid, StringBuilder output, uint length);
 
     static string Policy(int pid)
@@ -198,7 +198,9 @@ internal sealed class StudioMixer
                                 continue;
                             }
                             var name = Path.GetFileNameWithoutExtension(path);
-                            if (name.Equals("winpod-engine", StringComparison.OrdinalIgnoreCase) ||
+                            if (name.Equals("airtoss-engine", StringComparison.OrdinalIgnoreCase) ||
+                                name.Equals("AirToss.Window", StringComparison.OrdinalIgnoreCase) ||
+                                name.Equals("winpod-engine", StringComparison.OrdinalIgnoreCase) ||
                                 name.Equals("WinPod.Window", StringComparison.OrdinalIgnoreCase))
                             {
                                 continue;

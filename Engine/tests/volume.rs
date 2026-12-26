@@ -1,5 +1,5 @@
 //! Real localhost RTSP transactions. No speaker or audio device is opened.
-use winpod_engine::{
+use airtoss_engine::{
     rtsp::{Cancellation, Connection},
     volume::{Command, Control, Worker},
 };
@@ -15,7 +15,7 @@ use std::{
 };
 
 type Fake = (
-    winpod_engine::volume::Peer,
+    airtoss_engine::volume::Peer,
     Arc<AtomicU8>,
     Arc<AtomicUsize>,
     Cancellation,
@@ -45,7 +45,7 @@ fn fake(initial: u8, reject: bool) -> Fake {
                 if !reject {
                     info.insert(
                         "initialVolume".into(),
-                        Value::Real(winpod_engine::volume::to_db(v.load(Ordering::Relaxed))),
+                        Value::Real(airtoss_engine::volume::to_db(v.load(Ordering::Relaxed))),
                     );
                 }
                 Value::Dictionary(info).to_writer_binary(&mut body).unwrap();
@@ -62,7 +62,7 @@ fn fake(initial: u8, reject: bool) -> Fake {
                     .unwrap()
                     .parse()
                     .unwrap();
-                delayed = Some(winpod_engine::volume::from_db(db).unwrap());
+                delayed = Some(airtoss_engine::volume::from_db(db).unwrap());
                 n.fetch_add(1, Ordering::Relaxed);
             } else {
                 panic!("unexpected transaction: {}", msg.first);

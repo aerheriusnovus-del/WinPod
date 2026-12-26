@@ -2,9 +2,9 @@
 $ErrorActionPreference = 'Stop'
 $Bin = (Resolve-Path $Bin).Path
 $runId=[Guid]::NewGuid().ToString('N')
-$previous=$env:WINPOD_TEST_INSTANCE
-$env:WINPOD_TEST_INSTANCE=$runId
-$pipeName='WinPod.v1.'+[Security.Principal.WindowsIdentity]::GetCurrent().User.Value+'.'+(Get-Process -Id $PID).SessionId+'.'+$runId
+$previous=$env:AIRTOSS_TEST_INSTANCE
+$env:AIRTOSS_TEST_INSTANCE=$runId
+$pipeName='AirToss.v1.'+[Security.Principal.WindowsIdentity]::GetCurrent().User.Value+'.'+(Get-Process -Id $PID).SessionId+'.'+$runId
 function Request($command) {
     $pipe=[IO.Pipes.NamedPipeClientStream]::new('.',$pipeName,[IO.Pipes.PipeDirection]::InOut)
     try {
@@ -23,7 +23,7 @@ function Ok($command) {
     $reply.State
 }
 function Assert($condition,$message) {if(!$condition){throw $message}}
-$app=Start-Process (Join-Path $Bin 'WinPod.exe') '--tray' -PassThru -WindowStyle Hidden
+$app=Start-Process (Join-Path $Bin 'AirToss.exe') '--tray' -PassThru -WindowStyle Hidden
 try {
     $state=Ok @{Action='state'}
     Assert (!$state.Active -and $state.Latency -eq 240) 'Expected an idle host at 240 ms'
@@ -63,17 +63,17 @@ try {
     Assert ((Request @{Action='volume';Value=30}).Error) 'Idle volume incorrectly reported success'
     if($WithWindow) {
         # Seed appearance only inside this run's isolated profile. A manual receiver makes the UI test work offline.
-        Ok @{Action='manual';Id='000 WinPod QA';Text='192.0.2.2';Value=7000}
-        $alias='WinPod 测试音箱'
+        Ok @{Action='manual';Id='000 AirToss QA';Text='192.0.2.2';Value=7000}
+        $alias='AirToss 测试音箱'
         $devicePreferences=@{}
         foreach($device in (Ok @{Action='state'}).Devices){$devicePreferences[$device.Id]=@{Name=$alias;Finish='blue'}}
-        $profileDirectory=Join-Path ([IO.Path]::GetTempPath()) ('WinPod-tests/'+$runId)
+        $profileDirectory=Join-Path ([IO.Path]::GetTempPath()) ('AirToss-tests/'+$runId)
         $appearance=@{Mode='dark';CustomAccent=$true;Accent='#723CAB';Devices=$devicePreferences}
         $appearance | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $profileDirectory 'appearance.json') -Encoding utf8
         Ok @{Action='open'}
         $until=[DateTime]::UtcNow.AddSeconds(20)
         do {
-            $front=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='WinPod.Window.exe'" | Select-Object -First 1
+            $front=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='AirToss.Window.exe'" | Select-Object -First 1
             if($front){$ui=Get-Process -Id $front.ProcessId -ErrorAction SilentlyContinue}
             if($ui -and $ui.MainWindowHandle -ne 0){break}
             Start-Sleep -Milliseconds 250
@@ -201,15 +201,15 @@ try {
         WaitFor { (Element 'PageTitle').Current.Name -eq '播放' } 'Breadcrumb did not return to playback'
         $result.AppearanceAndAliasVerified=$true
 
-        if(!('WinPodMoveTest' -as [type])){
-            Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class WinPodMoveTest{[DllImport("user32.dll")]public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,IntPtr l);}'
+        if(!('AirTossMoveTest' -as [type])){
+            Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class AirTossMoveTest{[DllImport("user32.dll")]public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,IntPtr l);}'
         }
-        $null=[WinPodMoveTest]::SendMessage($ui.MainWindowHandle,0x231,0,0)
+        $null=[AirTossMoveTest]::SendMessage($ui.MainWindowHandle,0x231,0,0)
         try {
             foreach($device in (Ok @{Action='state'}).Devices){Ok @{Action='latency';Id=$device.Id;Value=120}}
             Start-Sleep -Milliseconds 1100
             Assert ($range.Current.Value -eq 180) 'UI continued refreshing during native move'
-        } finally {$null=[WinPodMoveTest]::SendMessage($ui.MainWindowHandle,0x232,0,0)}
+        } finally {$null=[AirTossMoveTest]::SendMessage($ui.MainWindowHandle,0x232,0,0)}
         WaitFor { $range.Current.Value -eq 120 } 'UI failed to refresh latency after native move'
         $result.NavigationAndMovePauseVerified=$true
         $result.WindowControlsVerified=$true
@@ -222,5 +222,5 @@ try {
     $result | ConvertTo-Json
 } finally {
     try {if(!$app.HasExited){$null=Request @{Action='exit'};if(!$app.WaitForExit(8000)){throw 'Host shutdown timeout'}}}
-    finally {$env:WINPOD_TEST_INSTANCE=$previous}
+    finally {$env:AIRTOSS_TEST_INSTANCE=$previous}
 }

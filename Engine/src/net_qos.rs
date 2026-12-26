@@ -103,7 +103,8 @@ mod imp {
     }
 
     fn qwave_enabled() -> bool {
-        std::env::var("WINPOD_ENABLE_QWAVE").ok().as_deref() == Some("1")
+        std::env::var("AIRTOSS_ENABLE_QWAVE").ok().as_deref() == Some("1")
+        || std::env::var("WINPOD_ENABLE_QWAVE").ok().as_deref() == Some("1")
     }
 
     fn attach_raw(socket: usize, dest: Option<&SockAddrIn>, class: TrafficClass) -> Option<QosFlow> {
@@ -213,7 +214,8 @@ mod tests {
         let tcp_client = TcpStream::connect(tcp_addr).unwrap();
         let tcp_flow = attach_connected_tcp(&tcp_client, TrafficClass::Control);
 
-        if std::env::var("WINPOD_ENABLE_QWAVE").ok().as_deref() != Some("1") {
+        if std::env::var("AIRTOSS_ENABLE_QWAVE").ok().as_deref() != Some("1")
+        && std::env::var("WINPOD_ENABLE_QWAVE").ok().as_deref() != Some("1") {
             assert!(unconnected_flow.is_none());
             assert!(connected_flow.is_none());
             assert!(tcp_flow.is_none());

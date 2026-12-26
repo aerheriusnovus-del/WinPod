@@ -1,5 +1,5 @@
 using Microsoft.UI.Xaml;
-namespace WinPod.UI;
+namespace AirToss.UI;
 public partial class App : Application
 {
     MainWindow? window;

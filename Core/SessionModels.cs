@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 // Runtime receiver state. Never persisted or used as a PCM gain.
 public sealed record DeviceVolumeState(

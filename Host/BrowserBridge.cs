@@ -3,7 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
-namespace WinPod;
+namespace AirToss;
 
 internal sealed class BrowserBridge : IDisposable
 {
@@ -23,7 +23,9 @@ internal sealed class BrowserBridge : IDisposable
     public BrowserBridge(Func<object> readStatus, Action<string>? onError = null, int port = DefaultPort)
     {
         this.readStatus = readStatus;
-        if (port == DefaultPort && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINPOD_TEST_INSTANCE")))
+        if (port == DefaultPort &&
+            (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AIRTOSS_TEST_INSTANCE")) ||
+             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINPOD_TEST_INSTANCE"))))
         {
             return;
         }

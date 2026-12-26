@@ -2,11 +2,11 @@ using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using WinPod.Core;
-using WinPod.Services;
+using AirToss.Core;
+using AirToss.Services;
 using FormsTimer = System.Windows.Forms.Timer;
 
-namespace WinPod;
+namespace AirToss;
 
 internal sealed class TrayHost : ApplicationContext
 {
@@ -34,7 +34,7 @@ internal sealed class TrayHost : ApplicationContext
         int? calibrated_offset_ms,
         int effective_delay_ms);
 
-    volatile BridgeStatus bridgeStatus = new("WinPod", false, "未连接", "", 240, null, 0);
+    volatile BridgeStatus bridgeStatus = new("AirToss", false, "未连接", "", 240, null, 0);
     readonly StudioMixer mixer = new();
     readonly FormsTimer tracking = new() { Interval = 1500 };
     bool trackingBusy;
@@ -99,17 +99,7 @@ internal sealed class TrayHost : ApplicationContext
         gameWatch.Tick += (_, _) => _ = CheckGameModeAsync();
 
         var profile = Path.Combine(AppPaths.DataDirectory, "engine-profile");
-        var legacy = Path.Combine(profile, "AirFlash", "native-credentials");
-        var current = Path.Combine(profile, "WinPod", "native-credentials");
-        if (Directory.Exists(legacy))
-        {
-            Directory.CreateDirectory(current);
-            foreach (var file in Directory.EnumerateFiles(legacy))
-            {
-                var target = Path.Combine(current, Path.GetFileName(file));
-                if (!File.Exists(target)) File.Copy(file, target);
-            }
-        }
+        LegacyMigration.MigrateCredentials(profile);
 
         try { Audio(mixer.Recover).GetAwaiter().GetResult(); }
         catch (Exception e) { journal.Add("提醒", "上次的默认输出未能恢复", e.Message); }
@@ -139,7 +129,7 @@ internal sealed class TrayHost : ApplicationContext
         tracking.Enabled = mixer.NeedsTracking;
 
         engineFactory = new WarmEngineFactory(
-            Path.Combine(AppContext.BaseDirectory, "winpod-engine.exe"),
+            Path.Combine(AppContext.BaseDirectory, "airtoss-engine.exe"),
             environment: new Dictionary<string, string>
             {
                 { "APPDATA", Path.Combine(AppPaths.DataDirectory, "engine-profile") }
@@ -191,7 +181,7 @@ internal sealed class TrayHost : ApplicationContext
             Post(() => menu.ShowAt(anchor));
         };
         tray.Icon = idle;
-        tray.Text = "WinPod · 未连接";
+        tray.Text = "AirToss · 未连接";
         tray.ContextMenuStrip = trayTrigger;
         tray.Visible = true;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenWindow(); };
@@ -199,7 +189,7 @@ internal sealed class TrayHost : ApplicationContext
         server = new(Dispatch, () => Post(Quit));
         UpdateBridgeStatus();
         bridge = new(() => bridgeStatus, msg => Post(() => journal.Add("提醒", "浏览器同步接口未启动", msg)));
-        journal.Add("就绪", "WinPod 已就绪", "关闭主窗口后仍可通过托盘或快捷键连接。");
+        journal.Add("就绪", "AirToss 已就绪", "关闭主窗口后仍可通过托盘或快捷键连接。");
         if (!hotkeyReady) journal.Add("提醒", "全局快捷键被占用", "可在连接设置中更换组合键。");
         if (mixer.LoadWarning is { } msg) journal.Add("提醒", "混音配置已恢复", msg);
         if (store.LoadWarning is { } warning) journal.Add("提醒", "已加载默认设置", warning);
@@ -223,7 +213,7 @@ internal sealed class TrayHost : ApplicationContext
     Task<Reply> Dispatch(Command command)
     {
         var completion = new TaskCompletionSource<Reply>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (closing) return Task.FromResult(new Reply("WinPod 正在退出"));
+        if (closing) return Task.FromResult(new Reply("AirToss 正在退出"));
         Post(async () => completion.TrySetResult(await Execute(command)));
         return completion.Task;
     }
@@ -233,7 +223,7 @@ internal sealed class TrayHost : ApplicationContext
         var reply = await Execute(command);
         if (reply.Error != null)
         {
-            tray.ShowBalloonTip(2500, "WinPod", reply.Error, ToolTipIcon.Info);
+            tray.ShowBalloonTip(2500, "AirToss", reply.Error, ToolTipIcon.Info);
             if (command.Action == "toggle" && Devices().Count == 0) OpenWindow();
         }
     }
@@ -334,7 +324,7 @@ internal sealed class TrayHost : ApplicationContext
                     connectAnim.Stop();
                     tray.Icon = state.IsActive ? playing : idle;
                 }
-                tray.Text = "WinPod · " + Journal.Label(state.State);
+                tray.Text = "AirToss · " + Journal.Label(state.State);
                 bool recentHotkey = (DateTime.UtcNow - lastHotkeyUtc).TotalSeconds < 15;
                 if (state.State == PlaybackState.Streaming)
                 {
@@ -354,7 +344,7 @@ internal sealed class TrayHost : ApplicationContext
                         busyDeviceName = busyReceiver.Name;
                         journal.Add("避让", $"{busyReceiver.Name} 正在被其他设备使用", "音箱回传正在播放，已自动避让。");
                         if (recentHotkey) NotifyHotkey($"{busyReceiver.Name} 正被其他设备播放，已自动避让");
-                        else tray.ShowBalloonTip(3000, "WinPod", $"{busyReceiver.Name} 正被其他设备播放，已自动避让", ToolTipIcon.Info);
+                        else tray.ShowBalloonTip(3000, "AirToss", $"{busyReceiver.Name} 正被其他设备播放，已自动避让", ToolTipIcon.Info);
                     }
                     else
                     {
@@ -541,7 +531,7 @@ internal sealed class TrayHost : ApplicationContext
         int? calibrated = settings.CalibratedOffsetMs;
         int effective = s.IsActive ? (calibrated ?? targetLatency) : 0;
         bridgeStatus = new(
-            "WinPod",
+            "AirToss",
             s.IsActive,
             Journal.Label(s.State),
             s.Receiver?.Name ?? settings.LastReceiverName ?? "",
@@ -570,7 +560,7 @@ internal sealed class TrayHost : ApplicationContext
 
     async Task<Reply> Execute(Command cmd)
     {
-        if (closing) return new("WinPod 正在退出");
+        if (closing) return new("AirToss 正在退出");
         try
         {
             if (cmd.Action == "studio") return new(Studio: await ReadStudio());
@@ -916,7 +906,7 @@ internal sealed class TrayHost : ApplicationContext
                 return;
             }
             ui?.Dispose();
-            ui = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "UI", "WinPod.Window.exe"))
+            ui = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "UI", "AirToss.Window.exe"))
             {
                 UseShellExecute = false,
                 Arguments = (settingsPage ? "--settings " : "") + (openedWindow ? "--warm" : "")
@@ -926,7 +916,7 @@ internal sealed class TrayHost : ApplicationContext
         catch (Exception e)
         {
             journal.Add("异常", "主窗口无法打开", e.Message);
-            tray.ShowBalloonTip(4000, "WinPod", e.Message, ToolTipIcon.Error);
+            tray.ShowBalloonTip(4000, "AirToss", e.Message, ToolTipIcon.Error);
         }
     }
 
@@ -938,18 +928,23 @@ internal sealed class TrayHost : ApplicationContext
 
     void ApplyStartAtLogin(bool enabled)
     {
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINPOD_TEST_INSTANCE"))) return;
+        if (Wire.IsTestInstance) return;
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
             if (key == null) return;
             if (enabled && Environment.ProcessPath is { Length: > 0 } exePath)
             {
-                key.SetValue("WinPod", $"\"{exePath}\" --tray");
+                key.SetValue("AirToss", $"\"{exePath}\" --tray");
+                if (key.GetValue("WinPod") is string legacyRun &&
+                    legacyRun.Contains("WinPod.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    key.DeleteValue("WinPod", throwOnMissingValue: false);
+                }
             }
             else if (!enabled)
             {
-                key.DeleteValue("WinPod", throwOnMissingValue: false);
+                key.DeleteValue("AirToss", throwOnMissingValue: false);
             }
         }
         catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException)
@@ -962,7 +957,7 @@ internal sealed class TrayHost : ApplicationContext
     {
         if (settings.HotkeyToastEnabled)
         {
-            tray.ShowBalloonTip(2200, "WinPod", text, icon);
+            tray.ShowBalloonTip(2200, "AirToss", text, icon);
         }
     }
 

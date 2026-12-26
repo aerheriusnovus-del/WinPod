@@ -142,8 +142,8 @@ struct Relay {
         status = S_OK;
         SetEvent(ready.h);
 
-        winpod::Equalizer eq;
-        winpod::DriftBuffer drift;
+        airtoss::Equalizer eq;
+        airtoss::DriftBuffer drift;
         HANDLE waits[] = { stop.h, capEvent.h, outEvent.h };
 
         for (;;) {

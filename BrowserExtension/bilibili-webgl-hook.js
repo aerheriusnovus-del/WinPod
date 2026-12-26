@@ -1,9 +1,9 @@
 (() => {
-  if (window.__winpodWebglHooked) return;
-  window.__winpodWebglHooked = true;
+  if (window.__airtossWebglHooked) return;
+  window.__airtossWebglHooked = true;
 
-  const STORAGE_KEY = "__winpod_sync_webgl_active";
-  const STATE_EVENT = "winpod-webgl-hook-state";
+  const STORAGE_KEY = "__airtoss_sync_webgl_active";
+  const STATE_EVENT = "airtoss-webgl-hook-state";
   const origGetContext = HTMLCanvasElement.prototype.getContext;
   let hookActive = true;
 

@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
-using WinPod.Core;
+using AirToss.Core;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
-namespace WinPod.Services;
+namespace AirToss.Services;
 
 public sealed class AudioService : IAudioService, IWindowsVolumeEndpoint, IAsyncDisposable, IMMNotificationClient
 {
@@ -50,7 +50,7 @@ public sealed class AudioService : IAudioService, IWindowsVolumeEndpoint, IAsync
                 }
             }
             finally { _queue.Dispose(); _stopped.TrySetResult(); }
-        }) { IsBackground = true, Name = "WinPod audio devices" };
+        }) { IsBackground = true, Name = "AirToss audio devices" };
         thread.SetApartmentState(ApartmentState.MTA);
         thread.Start();
         _initialized = InvokeAsync(() =>
@@ -149,7 +149,7 @@ public sealed class AudioService : IAudioService, IWindowsVolumeEndpoint, IAsync
         {
             RecoverPreviousSession();
             if (File.Exists(RecoveryPath))
-                throw new IOException("A previous endpoint still needs volume recovery; reconnect it and restart WinPod.");
+                throw new IOException("A previous endpoint still needs volume recovery; reconnect it and restart AirToss.");
         }
         using var enumerator = new MMDeviceEnumerator();
         var device = endpointId is null ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console) : enumerator.GetDevice(endpointId);

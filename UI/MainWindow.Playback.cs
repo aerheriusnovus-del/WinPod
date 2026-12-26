@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 public sealed partial class MainWindow
 {

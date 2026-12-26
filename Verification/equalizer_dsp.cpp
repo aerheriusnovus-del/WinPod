@@ -9,7 +9,7 @@ static double sine(int sample,double frequency) {
     return std::sin(6.283185307179586*frequency*sample/48000);
 }
 int main() {
-    using winpod::Equalizer;
+    using airtoss::Equalizer;
     Equalizer flat;
     for(int i=0;i<12000;++i) {
         auto out=flat.process(0.25*sine(i,997),-0.17*sine(i,8000));
@@ -55,7 +55,7 @@ int main() {
     }
 
     {
-        winpod::DriftBuffer buf;
+        airtoss::DriftBuffer buf;
         std::array<float, 960> out{};
         for (int i = 0; i < 960; ++i) {
             double v = 0.5 * sine(i, 1000);
@@ -82,7 +82,7 @@ int main() {
     }
 
     for (int sign : {1, -1}) {
-        winpod::DriftBuffer buf;
+        airtoss::DriftBuffer buf;
         std::array<float, 960> out{};
         double rate = 1.0 + sign * 0.0001; // +/-100 ppm clock drift over 5 simulated minutes
         for (int i = 0; i < 960; ++i) {
@@ -113,7 +113,7 @@ int main() {
     }
 
     {
-        winpod::DriftBuffer buf;
+        airtoss::DriftBuffer buf;
         std::array<float, 960> out{};
         for (int i = 0; i < 3000; ++i) {
             buf.push({0.25, 0.25});

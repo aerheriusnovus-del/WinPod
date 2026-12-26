@@ -1,4 +1,4 @@
-namespace WinPod;
+namespace AirToss;
 
 /// <summary>
 /// Separable premultiplied BGRA8 low-pass downscaler that suppresses high-frequency

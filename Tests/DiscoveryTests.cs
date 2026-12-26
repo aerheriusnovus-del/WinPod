@@ -1,6 +1,6 @@
-using WinPod.Core;
+using AirToss.Core;
 using Xunit;
-namespace AirFlash.Tests;
+namespace AirToss.Tests;
 
 public sealed class DiscoveryTests
 {

@@ -2,7 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 internal static class SliderWheelHelper
 {

@@ -5,7 +5,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 
-namespace WinPod;
+namespace AirToss;
 
 internal record Command(string Action, string? Id = null, int Value = 0, string? Text = null);
 internal record Device(
@@ -72,18 +72,21 @@ internal static class Wire
     public const uint ShowSettingsMessage = 0x8000 + 0x291;
 
     static readonly string? TestInstance = Guid.TryParse(
-        Environment.GetEnvironmentVariable("WINPOD_TEST_INSTANCE"),
+        Environment.GetEnvironmentVariable("AIRTOSS_TEST_INSTANCE")
+            ?? Environment.GetEnvironmentVariable("WINPOD_TEST_INSTANCE"),
         out var id)
         ? id.ToString("N")
         : null;
 
+    public static bool IsTestInstance => TestInstance != null;
+
     public static readonly string Name =
-        $"WinPod.v1.{WindowsIdentity.GetCurrent().User!.Value}.{Process.GetCurrentProcess().SessionId}" +
+        $"AirToss.v1.{WindowsIdentity.GetCurrent().User!.Value}.{Process.GetCurrentProcess().SessionId}" +
         (TestInstance == null ? "" : "." + TestInstance);
 
     public static readonly string Profile = TestInstance == null
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinPod")
-        : Path.Combine(Path.GetTempPath(), "WinPod-tests", TestInstance);
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AirToss")
+        : Path.Combine(Path.GetTempPath(), "AirToss-tests", TestInstance);
 
     public static readonly Encoding Utf8 = new UTF8Encoding(false);
 

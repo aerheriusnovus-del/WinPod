@@ -14,7 +14,7 @@ using Windows.UI;
 using Windows.UI.ViewManagement;
 using WinRT.Interop;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 public sealed partial class MainWindow
 {
@@ -315,7 +315,7 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             RefreshSystemAppearance();
-            ShowError("无法保存 WinPod 外观设置。");
+            ShowError("无法保存 AirToss 外观设置。");
             return false;
         }
     }
@@ -360,7 +360,7 @@ public sealed partial class MainWindow
         var product = HomePodCatalog.Resolve(device.Model);
         var saved = preferences.Devices.GetValueOrDefault(device.Id);
         var form = new StackPanel { Spacing = 12, MinWidth = 225 };
-        var name = new TextBox { Header = "WinPod 显示名称", PlaceholderText = device.Name, Text = saved?.Name ?? "", MaxLength = 64 };
+        var name = new TextBox { Header = "AirToss 显示名称", PlaceholderText = device.Name, Text = saved?.Name ?? "", MaxLength = 64 };
         form.Children.Add(name);
 
         var finishes = new ComboBox { Header = "机身展示颜色", HorizontalAlignment = HorizontalAlignment.Stretch };

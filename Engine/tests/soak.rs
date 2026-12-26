@@ -1,5 +1,5 @@
 //! Thirty minute wall-clock test; localhost UDP only, never a real receiver.
-use winpod_engine::rtp::{FRAMES, PCM_BYTES, Packetizer, RATE};
+use airtoss_engine::rtp::{FRAMES, PCM_BYTES, Packetizer, RATE};
 use std::{
     net::UdpSocket,
     sync::{
@@ -42,7 +42,8 @@ fn thirty_minute_local_receivers() {
         Packetizer::new([2; 32], 65530, u32::MAX - 500, 2),
     ];
     let start = Instant::now();
-    let duration_secs = std::env::var("WINPOD_SOAK_SECONDS")
+    let duration_secs = std::env::var("AIRTOSS_SOAK_SECONDS")
+        .or_else(|_| std::env::var("WINPOD_SOAK_SECONDS"))
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .map(|s| s.max(1))

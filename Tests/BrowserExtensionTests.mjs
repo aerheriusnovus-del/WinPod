@@ -102,7 +102,7 @@ function loadScript(relPath, sandbox) {
 {
   function createHookEnv(initialStored) {
     const store = new Map();
-    if (initialStored !== undefined) store.set("__winpod_sync_webgl_active", initialStored);
+    if (initialStored !== undefined) store.set("__airtoss_sync_webgl_active", initialStored);
     const listeners = new Map();
     const calls = [];
     const origGetContext = function (type, attrs) {
@@ -142,13 +142,13 @@ function loadScript(relPath, sandbox) {
   canvas.getContext("2d", { alpha: false });
   assert.equal(env.calls.at(-1).attrs.preserveDrawingBuffer, undefined);
 
-  env.windowObj.dispatchEvent({ type: "winpod-webgl-hook-state", detail: { active: false } });
+  env.windowObj.dispatchEvent({ type: "airtoss-webgl-hook-state", detail: { active: false } });
   assert.equal(env.HTMLCanvasElement.prototype.getContext, env.origGetContext, "getContext must be restored when disabled");
   canvas.getContext("webgl2", { preserveDrawingBuffer: false });
   assert.equal(env.calls.at(-1).attrs.preserveDrawingBuffer, false);
 
   // Re-enable works cleanly.
-  env.windowObj.dispatchEvent({ type: "winpod-webgl-hook-state", detail: { active: true } });
+  env.windowObj.dispatchEvent({ type: "airtoss-webgl-hook-state", detail: { active: true } });
   assert.notEqual(env.HTMLCanvasElement.prototype.getContext, env.origGetContext);
   canvas.getContext("webgl2", { preserveDrawingBuffer: false });
   assert.equal(env.calls.at(-1).attrs.preserveDrawingBuffer, true);
@@ -156,7 +156,7 @@ function loadScript(relPath, sandbox) {
   // Even if another script wrapped patchedGetContext, disabling stops overriding attrs.
   const prevFn = env.HTMLCanvasElement.prototype.getContext;
   env.HTMLCanvasElement.prototype.getContext = function (t, a) { return prevFn.call(this, t, a); };
-  env.windowObj.dispatchEvent({ type: "winpod-webgl-hook-state", detail: { active: false } });
+  env.windowObj.dispatchEvent({ type: "airtoss-webgl-hook-state", detail: { active: false } });
   canvas.getContext("webgl", { preserveDrawingBuffer: false });
   assert.equal(env.calls.at(-1).attrs.preserveDrawingBuffer, false);
 
@@ -283,9 +283,9 @@ function loadScript(relPath, sandbox) {
     type: "state",
     delayMs: 2000,
     prefs: { enabled: true, autoFollow: true, disabledHosts: {} },
-    winpod: { online: true, active: true }
+    airtoss: { online: true, active: true }
   });
-  assert.equal(storage.get("__winpod_sync_webgl_active"), "1");
+  assert.equal(storage.get("__airtoss_sync_webgl_active"), "1");
   assert.equal(hookEvents.at(-1).detail.active, true);
 
   // Drive 60 frames at ~16.67ms intervals without rendering obsolete frames (worst-case retention).
@@ -308,7 +308,7 @@ function loadScript(relPath, sandbox) {
     type: "state",
     delayMs: 800,
     prefs: { enabled: true, autoFollow: true, disabledHosts: {} },
-    winpod: { online: true, active: true }
+    airtoss: { online: true, active: true }
   });
   for (let i = 0; i < 200; i++) {
     nowMs += 4.16;
@@ -328,9 +328,9 @@ function loadScript(relPath, sandbox) {
     type: "state",
     delayMs: 0,
     prefs: { enabled: false, autoFollow: true, disabledHosts: {} },
-    winpod: { online: true, active: true }
+    airtoss: { online: true, active: true }
   });
-  assert.equal(storage.get("__winpod_sync_webgl_active"), "0");
+  assert.equal(storage.get("__airtoss_sync_webgl_active"), "0");
   assert.equal(hookEvents.at(-1).detail.active, false);
   assert.equal(createdBitmaps.filter((b) => !b.closed).length, 0, "All bitmaps must close when sync disabled");
 
@@ -340,7 +340,7 @@ function loadScript(relPath, sandbox) {
     type: "state",
     delayMs: 240,
     prefs: { enabled: true, autoFollow: true, disabledHosts: {} },
-    winpod: { online: true, active: true }
+    airtoss: { online: true, active: true }
   });
   for (let i = 0; i < 12; i++) {
     nowMs += 16.67;

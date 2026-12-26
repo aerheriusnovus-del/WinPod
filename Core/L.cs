@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 /// <summary>UI language selected once at startup; unsupported preferences fall back to English.</summary>
 public static class L
@@ -34,7 +34,7 @@ public static class L
 
     private static Dictionary<string, string> LoadChinese()
     {
-        using var stream = typeof(L).Assembly.GetManifestResourceStream("WinPod.Core.Strings.zh.json")!;
+        using var stream = typeof(L).Assembly.GetManifestResourceStream("AirToss.Core.Strings.zh.json")!;
         return JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
     }
 

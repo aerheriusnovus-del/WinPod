@@ -13,11 +13,11 @@ using Windows.Foundation;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 using Windows.UI;
-using WinPod.Core;
+using AirToss.Core;
 using WinRT.Interop;
 using Path = System.IO.Path;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
 {
@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         generalSaves = new(SendSaveCommandAsync, OnSavesIdle);
         automationSaves = new(SendSaveCommandAsync, OnSavesIdle);
         var assets = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
-        AppWindow.SetIcon(Path.Combine(assets, "WinPod.ico"));
+        AppWindow.SetIcon(Path.Combine(assets, "AirToss.ico"));
         RestorePosition();
 
         if (Environment.GetCommandLineArgs().Contains("--warm"))
@@ -60,7 +60,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             return;
         }
 
-        Title = "WinPod";
+        Title = "AirToss";
         string mode = "system";
         try
         {
@@ -86,7 +86,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             Height = 112,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Path.Combine(assets, "WinPod.png")))
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Path.Combine(assets, "AirToss.png")))
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(logo, "StartupLogo");
         splash.Children.Add(logo);
@@ -106,7 +106,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     void LoadMainView(string assets)
     {
         InitializeComponent();
-        VersionHeading.Text = $"WinPod v{UpdateChecker.CurrentAppVersion()}";
+        VersionHeading.Text = $"AirToss v{UpdateChecker.CurrentAppVersion()}";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarDragArea);
         if (AppWindowTitleBar.IsCustomizationSupported())
@@ -117,7 +117,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         InitializeAppearance(AppearancePage);
         InitializeChartOptions();
         InitializePlayback();
-        Brand.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Path.Combine(assets, "WinPod.png")));
+        Brand.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Path.Combine(assets, "AirToss.png")));
 
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
@@ -978,7 +978,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             var dialog = new ContentDialog
             {
                 Title = "音箱正在被其他设备使用",
-                Content = $"{name} 当前正在播放其他设备的音频，WinPod 已自动避让。是否接管播放？",
+                Content = $"{name} 当前正在播放其他设备的音频，AirToss 已自动避让。是否接管播放？",
                 PrimaryButtonText = "接管播放",
                 CloseButtonText = "保持避让",
                 XamlRoot = Root.XamlRoot,
@@ -1569,7 +1569,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             {
                 return;
             }
-            var picker = new FileSavePicker { SuggestedFileName = "WinPod-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") };
+            var picker = new FileSavePicker { SuggestedFileName = "AirToss-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") };
             picker.FileTypeChoices.Add("文本日志", new List<string> { ".txt" });
             InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
             if (await picker.PickSaveFileAsync() is not { } file)
@@ -1579,7 +1579,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
 
             var lines = new List<string>
             {
-                "WinPod 运行记录",
+                "AirToss 运行记录",
                 $"目标延迟 {data.Latency} ms · 采样率 {data.Rate} Hz"
             };
             lines.AddRange(data.Events.Reverse().Select(x => string.IsNullOrWhiteSpace(x.Details)

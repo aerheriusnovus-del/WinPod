@@ -1,14 +1,16 @@
-# WinPod
+# AirToss
 
-<img src="Assets/WinPod.png" width="72" alt="WinPod">
+<img src="Assets/AirToss.png" width="72" alt="AirToss">
 
-WinPod 是一个面向 Windows 11 的开源工具，可以把系统音频或指定应用的音频通过局域网 AirPlay 2 发送到 HomePod，并支持 Windows 音量键、逐程序路由、均衡器、音画校准和浏览器视频同步。
+> **更名说明**：本项目原名 **WinPod**，自 **`v0.5.0`** 起正式更名为 **AirToss**。历史安装包 `v0.1.0`–`v0.4.0`（`WinPod-*`）为旧名称归档版本；安装新版 `AirToss-Setup-0.5.0-x64.exe` 时会自动识别本机的旧名称 `WinPod` 并提示替换卸载，同时完整保留并自动迁移 `%LOCALAPPDATA%\WinPod` 中的个人配置、均衡器规则与 HomePod 配对凭据到 `%LOCALAPPDATA%\AirToss`。
+
+AirToss 是一个面向 Windows 11 的开源工具，可以把系统音频或指定应用的音频通过局域网 AirPlay 2 发送到 HomePod，并支持 Windows 音量键、逐程序路由、均衡器、音画校准和浏览器视频同步。
 
 部分功能依赖 Windows 内部版本、音频设备、虚拟声卡、浏览器和局域网环境。
 
-**当前版本：`v0.4.0`** · **平台：Windows 11 x64** · **许可：GPL-3.0-or-later**
+**当前版本：`v0.5.0`** · **平台：Windows 11 x64** · **许可：GPL-3.0-or-later**
 
-[下载 v0.4.0 一键安装版（x64）](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.4.0/WinPod-Setup-0.4.0-x64.exe) · [便携 ZIP 版](https://github.com/aerheriusnovus-del/WinPod/releases/download/v0.4.0/WinPod-Portable-0.4.0-x64.zip) · [全部 Releases](https://github.com/aerheriusnovus-del/WinPod/releases) · [中文安装指南](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
+[下载 v0.5.0 一键安装版（x64）](https://github.com/aerheriusnovus-del/AirToss/releases/download/v0.5.0/AirToss-Setup-0.5.0-x64.exe) · [便携 ZIP 版](https://github.com/aerheriusnovus-del/AirToss/releases/download/v0.5.0/AirToss-Portable-0.5.0-x64.zip) · [全部 Releases](https://github.com/aerheriusnovus-del/AirToss/releases) · [中文安装指南](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
 
 | 功能 | 用户能得到什么 |
 | --- | --- |
@@ -63,9 +65,9 @@ WinPod 是一个面向 Windows 11 的开源工具，可以把系统音频或指�
 
 ### 浏览器视频同步扩展
 
-- **Chrome / Edge MV3 扩展（`v1.3.0`）**（`已实现` / `需要额外配置`）：面向 YouTube、Bilibili（含 `<bwp-video>` Shadow DOM 与 WebGL 播放器）和常规 HTML5 `<video>`，通过缓存帧滞后画面来配合无线音频。
+- **Chrome / Edge MV3 扩展（`v1.4.0`）**（`已实现` / `需要额外配置`）：面向 YouTube、Bilibili（含 `<bwp-video>` Shadow DOM 与 WebGL 播放器）和常规 HTML5 `<video>`，通过缓存帧滞后画面来配合无线音频。
 - **统一范围与微调**（`已实现`）：延迟与徽标上限统一为 `0–2000 ms`（与桌面端及校准器一致），网页内支持 `Alt + [` / `Alt + ]` 按 `10 ms` 微调。
-- **按需 WebGL Hook 与内存预算**（`已实现` / `尚未充分验证`）：Bilibili 的 `bilibili-webgl-hook.js` 会随同步开关、站点禁用和 WinPod 连接状态动态启用或还原 `HTMLCanvasElement.prototype.getContext`；视频帧队列受 `256 MiB` 页面总字节预算约束（多播放器按活跃数均分，单播放器下限 `32 MiB`），在较高延迟或高刷新率下自动降低捕获分辨率并按字节上限淘汰旧帧。真实浏览器下的 WebGL 帧率/显存占用仍需实机测量。
+- **按需 WebGL Hook 与内存预算**（`已实现` / `尚未充分验证`）：Bilibili 的 `bilibili-webgl-hook.js` 会随同步开关、站点禁用和 AirToss 连接状态动态启用或还原 `HTMLCanvasElement.prototype.getContext`；视频帧队列受 `256 MiB` 页面总字节预算约束（多播放器按活跃数均分，单播放器下限 `32 MiB`），在较高延迟或高刷新率下自动降低捕获分辨率并按字节上限淘汰旧帧。真实浏览器下的 WebGL 帧率/显存占用仍需实机测量。
 - **本地通信与 DRM 限制**（`已实现` / `已知限制`）：扩展仅访问 `http://127.0.0.1:47891/status`，宿主严格校验 `Host` 头与扩展 `Origin`（拒绝普通网页与通配 CORS `*`）。Netflix、Disney+ 等启用硬件 DRM 的视频无法读取帧数据，扩展会自动跳过。
 
 ### 后台自动化、托盘与快捷键
@@ -92,9 +94,9 @@ WinPod 是一个面向 Windows 11 的开源工具，可以把系统音频或指�
 
 ## 快速开始
 
-1. 从 [GitHub Releases](https://github.com/aerheriusnovus-del/WinPod/releases) 下载 `WinPod-Setup-0.4.0-x64.exe`（推荐）或便携包 `WinPod-Portable-0.4.0-x64.zip`。
+1. 从 [GitHub Releases](https://github.com/aerheriusnovus-del/AirToss/releases) 下载 `AirToss-Setup-0.5.0-x64.exe`（推荐）或便携包 `AirToss-Portable-0.5.0-x64.zip`。
 2. 确认 Windows 电脑与 HomePod 位于**同一局域网**。
-3. 启动 WinPod。
+3. 启动 AirToss（若本机装有旧名称 `WinPod`，安装器会提示自动替换并保留配置）。
 4. 在「播放」页选择自动发现的音箱，或通过「管理」手动填写 IPv4 地址和端口（默认 `7000`）。
 5. 默认即可使用免虚拟声卡直连模式；如需逐程序 EQ，按需安装虚拟声卡并在「设置 → 音频」确认。
 6. 点击「连接」，等待首次音量确认后即可使用键盘音量键或滑块控制音量。
@@ -107,7 +109,7 @@ WinPod 是一个面向 Windows 11 的开源工具，可以把系统音频或指�
 - **虚拟声卡端点找不到或 EQ 灰显**：在 Windows「声音 → 更多声音设置 → 播放」确认虚拟端点已启用；单套 VB-CABLE 不要同时承担默认输出切换和 EQ 总线。
 - **Windows SmartScreen 蓝底提示**：个人开源构建暂未购买商业代码签名证书，点击 **「更多信息 → 仍要运行」**（详见 [INSTALL.zh-CN.md](INSTALL.zh-CN.md)）。
 - **源码开发构建打不开界面**：普通 `build.ps1` 构建依赖本机已安装的 `.NET 10` 与 `Windows App Runtime 1.8`；分发或自包含运行请使用 `-Portable`。
-- **防火墙拦截**：确保允许 `winpod-engine.exe` 在局域网内进行 TCP/UDP 通信（含 RTP/RTSP 与 PTP 端口 `319` / `320`）。
+- **防火墙拦截**：确保允许 `airtoss-engine.exe` 在局域网内进行 TCP/UDP 通信（含 RTP/RTSP 与 PTP 端口 `319` / `320`）。
 
 ## 系统要求
 
@@ -118,12 +120,13 @@ WinPod 是一个面向 Windows 11 的开源工具，可以把系统音频或指�
 
 ## 安装与卸载
 
-- **一键安装版**：默认安装到当前用户目录 `%LOCALAPPDATA%\Programs\WinPod`，无需管理员权限，创建桌面与开始菜单快捷方式及标准卸载项。
-- **便携 ZIP 版**：完整解压到任意目录后运行 `WinPod.exe`（移动位置时请保留整个文件夹）。
+- **一键安装版**：默认安装到当前用户目录 `%LOCALAPPDATA%\Programs\AirToss`，无需管理员权限，创建桌面与开始菜单快捷方式及标准卸载项。
+- **便携 ZIP 版**：完整解压到任意目录后运行 `AirToss.exe`（移动位置时请保留整个文件夹）。
 - **升级、重装与防误删**：
   - 安装器会识别注册表中的已有版本，提示同版本重装或高版本降级风险。
+  - 若检测到旧名称 `WinPod`，会明确提示其为历史旧名称并在进入安装阶段后静默卸载（保留配置与配对记录）。
   - 若选择先卸载旧版再重装，旧版卸载会延迟到用户确认继续安装阶段才执行；中途取消不会丢失原安装。
-  - 覆盖安装或 `/KEEPDATA` 卸载会保留 `%LOCALAPPDATA%\WinPod` 中的个人配置、混音规则与配对凭据；交互式卸载末尾可自行选择是否删除个人数据。
+  - 覆盖安装或 `/KEEPDATA` 卸载会保留 `%LOCALAPPDATA%\AirToss` 中的个人配置、混音规则与配对凭据；首次启动会自动从 `%LOCALAPPDATA%\WinPod` 无损迁移已有数据；交互式卸载末尾可自行选择是否删除个人数据。
 - **在线更新检查与校验**：`UpdateChecker`（安装器欢迎页与「设置 → 常规 → 关于与更新」）仅查询 GitHub Releases 页面/API 并打开可信 HTTPS 发布页，不执行静默下载或自动安装。Release 同时提供 `.sha256` 文件与 `SHA256SUMS.txt` 校验。
 
 ## 快捷键与本地接口
@@ -140,9 +143,9 @@ WinPod 是一个面向 Windows 11 的开源工具，可以把系统音频或指�
 
 ## 延迟、稳定性与网络说明
 
-- WinPod 中的「目标延迟」指**发送端缓冲目标**，实际声学延迟由发送缓冲、无线传输、HomePod 接收缓冲和系统音频管线共同决定，需通过校准工具或声学方式测量。
+- AirToss 中的「目标延迟」指**发送端缓冲目标**，实际声学延迟由发送缓冲、无线传输、HomePod 接收缓冲和系统音频管线共同决定，需通过校准工具或声学方式测量。
 - 无线环境对稳定性影响显著：HomePod mini 采用单天线 Wi-Fi 4（802.11n），如果被路由器自动切到 2.4 GHz 或信号较弱，容易出现高 RTT 抖动、丢包甚至短暂失联。若出现偶发卡顿，可尝试将目标延迟调至 `300 ms`（稳妥），并优先让 HomePod 和电脑处于信号较好的 5 GHz 局域网。
-- WinPod 默认关闭实验性的 Windows `qWAVE`（WMM DSCP 标记），避免部分家用路由器或网卡限流引发抖动；如需自行测试，可在启动前设置环境变量 `WINPOD_ENABLE_QWAVE=1`。
+- AirToss 默认关闭实验性的 Windows `qWAVE`（WMM DSCP 标记），避免部分家用路由器或网卡限流引发抖动；如需自行测试，可在启动前设置环境变量 `AIRTOSS_ENABLE_QWAVE=1`（兼容旧变量 `WINPOD_ENABLE_QWAVE=1`）。
 
 ## 已知限制
 
@@ -160,7 +163,7 @@ WinPod 是一个面向 Windows 11 的开源工具，可以把系统音频或指�
 | 目录 | 技术 | 职责 |
 | --- | --- | --- |
 | `Engine/` | Rust | AirPlay 2 / HAP 认证、RTSP、PTP 时钟、ALAC 编码、重采样与 WASAPI 采集传输 |
-| `Native/` | C++17 | `WinPod.Audio.dll`：默认输出策略切换、进程回环采集、漂移缓冲与十段 Biquad EQ |
+| `Native/` | C++17 | `AirToss.Audio.dll`：默认输出策略切换、进程回环采集、漂移缓冲与十段 Biquad EQ |
 | `Core/` | C# (.NET 10) | 会话控制、发现冷却策略、设置与保存合并器、图像缩放、遥测统计、音量同步与路由模型 |
 | `Host/` | C# (WinForms) | 单实例守护、托盘面板、mDNS 发现、全局热键、路由监测、混音管理、IPC 与 HTTP 桥接 |
 | `UI/` | C# (WinUI 3) | 按需启动的主窗口、混音台、运行记录走势图与音画校准弹窗 |
@@ -190,23 +193,23 @@ pwsh -NoProfile -File .\Sync-DesktopShortcut.ps1
 
 `build.ps1` 支持 `-SkipNative`、`-SkipEngine`、`-Output <目录>` 与 `-ForceCleanOutput`。自 `v0.4.0` 起，清理已有 `-Output` 目录前会执行安全检查，拒绝盘符根目录、仓库根目录及祖先目录、系统/用户目录、含 `.git`/`.sln`/`.csproj` 的目录和含 `unins000.exe`/`.dat` 的已安装目录。
 
-运行期配置、混音规则与配对凭据存放在 `%LOCALAPPDATA%\WinPod`。
+运行期配置、混音规则与配对凭据存放在 `%LOCALAPPDATA%\AirToss`（首次启动自动从旧目录 `%LOCALAPPDATA%\WinPod` 迁移）。
 
 ## 测试与验证状态
 
 ```powershell
 # 1. Native C++ 构建与离线 DSP 验证
 cmd /c Native\build.cmd
-cl /nologo /std:c++17 /O2 /EHsc /MT /utf-8 Verification\equalizer_dsp.cpp /Fe:"$env:TEMP\winpod-equalizer-dsp.exe"
-& "$env:TEMP\winpod-equalizer-dsp.exe"
+cl /nologo /std:c++17 /O2 /EHsc /MT /utf-8 Verification\equalizer_dsp.cpp /Fe:"$env:TEMP\airtoss-equalizer-dsp.exe"
+& "$env:TEMP\airtoss-equalizer-dsp.exe"
 
 # 2. Rust 引擎单测、集成测试与短时回环压测
 cargo test --locked --manifest-path Engine\Cargo.toml
-$env:WINPOD_SOAK_SECONDS = '3'
+$env:AIRTOSS_SOAK_SECONDS = '3'
 cargo test --locked --manifest-path Engine\Cargo.toml --test soak -- --ignored --nocapture
 
-# 3. .NET 托管单元测试（Core、Session、DiscoveryPolicy、VolumeSync、BrowserBridge 等）
-dotnet test Tests\WinPod.Tests.csproj -c Release
+# 3. .NET 托管单元测试（Core、Session、DiscoveryPolicy、VolumeSync、BrowserBridge、LegacyMigration 等）
+dotnet test Tests\AirToss.Tests.csproj -c Release
 
 # 4. 构建脚本安全防护测试与浏览器扩展 Node 测试
 pwsh -NoProfile -File .\Tests\BuildScriptTests.ps1
@@ -224,24 +227,24 @@ pwsh -NoProfile -File .\Tests\smoke.ps1 -WithWindow
 
 ## 版本历史
 
-完整变更见 [GitHub Releases](https://github.com/aerheriusnovus-del/WinPod/releases)。
+完整变更见 [GitHub Releases](https://github.com/aerheriusnovus-del/AirToss/releases)。
 
-- **[v0.4.0](https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.4.0)**：修复 mDNS `Browse → Resolve` 风暴与线程/句柄泄漏、`StudioMixer` 空规则轮询、启动旧时间戳欠载误报及故障断连阻塞 `TEARDOWN`；升级重采样/软限幅/TPDF 抖动/Catmull-Rom 漂移缓冲与 `-0.1 dBFS` 峰值限制；改进运行记录多维图表、HomePod 图标抗摩尔纹缩放和 `1 ms` 延迟滚轮；完成 7 项审查修复（立体声主音量链路、统一 `2000 ms` 范围、关窗保存合并、EQ 写失败回滚、`build.ps1` 安全防护、WebGL hook 按需启停、扩展 `256 MiB` 字节预算）；重写产品导向 README。
-- **[v0.3.1](https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.1)**：全局调节条悬停滚轮微调、窄窗侧边栏对齐与选中态优化、设置页改为即时生效并移除保存栏、统一字族与 `Tabular` 数字对齐。
-- **[v0.3.0](https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.0)**：安装器生命周期加固（延迟卸载与会话级进程退出）、中性深灰三段式桌面布局、WASAPI 同驱动冲突防护与热插拔恢复、`BrowserBridge` 安全收紧、MV3 扩展优化以及 `InstallerTests.ps1` / GitHub Actions CI。
-- **[v0.2.1](https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.2.1)**：新增自包含一键安装版、标准卸载程序、下载版专用图标、GitHub 在线更新检查与同驱动 VB-Audio `0x8889000A` 冲突修复。
-- **[v0.2.0](https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.2.0)**：新增免虚拟声卡直连与单线 EQ 路由、音画校准器与 `BrowserExtension`、定时静音断开与立体声对管理、桌面界面重构。
-- **v0.1.0**（早期基础版本，详见仓库历史提交）：首个可用 Windows AirPlay 2 托盘宿主、基本音量控制与路由能力。
+- **[v0.5.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.5.0)**：项目正式由 **WinPod** 更名为 **AirToss**（含仓库、安装包、可执行文件、命名空间、管道与浏览器扩展 `v1.4.0`）；新增 `LegacyMigration` 自动无损迁移 `%LOCALAPPDATA%\WinPod` 个人配置与 HomePod DPAPI 配对凭据；安装器新增旧名称 `WinPod` 检测与明确提示，支持延迟静默卸载并保留数据；为全部历史 `WinPod` Release 添加旧名称归档提示。
+- **[v0.4.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.4.0)**（旧名称 WinPod）：修复 mDNS `Browse → Resolve` 风暴与线程/句柄泄漏、`StudioMixer` 空规则轮询、启动旧时间戳欠载误报及故障断连阻塞 `TEARDOWN`；升级重采样/软限幅/TPDF 抖动/Catmull-Rom 漂移缓冲与 `-0.1 dBFS` 峰值限制；改进运行记录多维图表、HomePod 图标抗摩尔纹缩放和 `1 ms` 延迟滚轮；完成 7 项审查修复（立体声主音量链路、统一 `2000 ms` 范围、关窗保存合并、EQ 写失败回滚、`build.ps1` 安全防护、WebGL hook 按需启停、扩展 `256 MiB` 字节预算）；重写产品导向 README。
+- **[v0.3.1](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.1)**（旧名称 WinPod）：全局调节条悬停滚轮微调、窄窗侧边栏对齐与选中态优化、设置页改为即时生效并移除保存栏、统一字族与 `Tabular` 数字对齐。
+- **[v0.3.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.0)**（旧名称 WinPod）：合并 `v0.2.1` 安装器与冲突修复并加固安装生命周期（延迟卸载与会话级进程退出）、中性深灰三段式桌面布局、WASAPI 同驱动冲突防护与热插拔恢复、`BrowserBridge` 安全收紧、MV3 扩展优化以及 `InstallerTests.ps1` / GitHub Actions CI。
+- **[v0.2.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.2.0)**（旧名称 WinPod）：新增免虚拟声卡直连与单线 EQ 路由、音画校准器与 `BrowserExtension`、定时静音断开与立体声对管理、桌面界面重构。
+- **[v0.1.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.1.0)**（旧名称 WinPod）：首个可用 Windows AirPlay 2 托盘宿主、基本音量控制与路由能力。
 
 ## 隐私与安全
 
 - 本地浏览器桥接仅绑定 `127.0.0.1:47891/status`，校验 `Host` 头防 DNS 重绑定，仅允许浏览器扩展来源（`chrome-extension://`、`extension://`、`moz-extension://`）跨域读取，不暴露控制接口，并限制请求头大小、行数与并发数。
-- HomePod 配对凭据通过 Windows DPAPI 保存在 `%LOCALAPPDATA%\WinPod\engine-profile` 中。
+- HomePod 配对凭据通过 Windows DPAPI 保存在 `%LOCALAPPDATA%\AirToss\engine-profile` 中。
 - 配置文件与恢复记录采用临时文件写入后原子替换；不含任何自动遥测上传。
 - 更新检查仅在用户主动触发时查询 GitHub Releases，并限制打开的外部链接为可信 HTTPS 地址。
 
 ## 来源与许可证
 
-WinPod 的音频核心与 Rust 引擎源于 [AirFlash](https://github.com/Ding-Kyoma/AirFlash) v0.2.11 的 WindowsMaster 定制分支；逐程序回环采集参考微软 [Application Loopback 示例](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/)，输出设备策略接口参考 [EarTrumpet](https://github.com/File-New-Project/EarTrumpet)。
+AirToss 的音频核心与 Rust 引擎源于 [AirFlash](https://github.com/Ding-Kyoma/AirFlash) v0.2.11 的 WindowsMaster 定制分支；逐程序回环采集参考微软 [Application Loopback 示例](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/)，输出设备策略接口参考 [EarTrumpet](https://github.com/File-New-Project/EarTrumpet)。
 
 本项目基于 **GPL-3.0-or-later** 发布：[Licenses/LICENSE](Licenses/LICENSE) · [Licenses/LICENSE-GPLv3](Licenses/LICENSE-GPLv3) · [Licenses/ThirdPartyNotices.txt](Licenses/ThirdPartyNotices.txt) · [Licenses/HomePod-images.txt](Licenses/HomePod-images.txt)。HomePod、HomePod mini 与 AirPlay 是 Apple Inc. 的商标。

@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 public interface IEngineConnection : IAsyncDisposable
 {

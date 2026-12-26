@@ -1,7 +1,7 @@
 using System.Drawing.Drawing2D;
 using Microsoft.Win32;
 
-namespace WinPod;
+namespace AirToss;
 
 internal sealed class TrayMenu : ToolStripDropDown
 {
@@ -23,7 +23,7 @@ internal sealed class TrayMenu : ToolStripDropDown
         LayoutStyle = ToolStripLayoutStyle.Flow;
         Padding = Padding.Empty;
         BackColor = TrayPanel.Surface;
-        AccessibleName = "WinPod 快捷控制";
+        AccessibleName = "AirToss 快捷控制";
     }
 
     public void ShowAt(Point anchor)
@@ -81,7 +81,7 @@ internal sealed class TrayMenu : ToolStripDropDown
     {
         using var dialog = new Form
         {
-            Text = "WinPod · 自定义延迟（ms）",
+            Text = "AirToss · 自定义延迟（ms）",
             StartPosition = FormStartPosition.CenterScreen,
             ClientSize = new Size(260, 94),
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -178,7 +178,7 @@ internal sealed class TrayPanel : UserControl
         small = new(body.FontFamily, 8.75f);
         symbols = new("Segoe MDL2 Assets", 12);
 
-        Add(new Label { Text = "WinPod", Font = emphasis, ForeColor = Ink, TextAlign = ContentAlignment.MiddleLeft }, 16, 7, 200, 31);
+        Add(new Label { Text = "AirToss", Font = emphasis, ForeColor = Ink, TextAlign = ContentAlignment.MiddleLeft }, 16, 7, 200, 31);
         Button("设置", "\uE713", 269, 6, 32, 32, settings, TrayButtonKind.Icon);
         playTab = Button("播放", "", 15, 47, 142, 25, () => SelectPage(false), TrayButtonKind.Tab);
         delayTab = Button("延迟", "", 158, 47, 143, 25, () => SelectPage(true), TrayButtonKind.Tab);

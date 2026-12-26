@@ -1,4 +1,4 @@
-use winpod_engine::rtsp::{Cancellation, Connection};
+use airtoss_engine::rtsp::{Cancellation, Connection};
 use std::{
     io::{Read, Write},
     net::TcpListener,
@@ -95,7 +95,7 @@ fn cancelled_session_still_sends_teardown() {
 
 #[test]
 fn encrypted_records_survive_idle_and_partial_prefix_body_and_tag() {
-    use winpod_engine::crypto::Cipher;
+    use airtoss_engine::crypto::Cipher;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut client =
         Connection::connect(listener.local_addr().unwrap(), Cancellation::default()).unwrap();
@@ -137,7 +137,7 @@ fn encrypted_records_survive_idle_and_partial_prefix_body_and_tag() {
 }
 #[test]
 fn idle_eof_and_authentication_failure_are_distinct() {
-    use winpod_engine::{crypto::Cipher, rtsp::WireError};
+    use airtoss_engine::{crypto::Cipher, rtsp::WireError};
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut client =
         Connection::connect(listener.local_addr().unwrap(), Cancellation::default()).unwrap();

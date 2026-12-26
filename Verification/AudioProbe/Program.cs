@@ -5,10 +5,10 @@ using NAudio.Wave;
 
 internal static class Program
 {
-    [DllImport("WinPod.Audio",CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int wp_eq_start(uint pid,string output,double[] gains,out nint h);
-    [DllImport("WinPod.Audio",ExactSpelling=true)] static extern void wp_eq_set(nint h,double[] gains);
-    [DllImport("WinPod.Audio",ExactSpelling=true)] static extern void wp_eq_stop(nint h);
-    [DllImport("WinPod.Audio",CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int wp_route(uint pid,string output);
+    [DllImport("AirToss.Audio",CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int wp_eq_start(uint pid,string output,double[] gains,out nint h);
+    [DllImport("AirToss.Audio",ExactSpelling=true)] static extern void wp_eq_set(nint h,double[] gains);
+    [DllImport("AirToss.Audio",ExactSpelling=true)] static extern void wp_eq_stop(nint h);
+    [DllImport("AirToss.Audio",CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int wp_route(uint pid,string output);
     sealed class Tones(double amplitude) : WaveProvider32(48000,2)
     {
         long frame;
@@ -51,7 +51,7 @@ internal static class Program
             player.Init(new Tones(.002));player.Play();UnmuteOwnSession(devices);Console.ReadLine();player.Stop();return 0;
         }
         if(args.Length==1 && args[0]=="media"){
-            var file=Path.Combine(Path.GetTempPath(),"WinPod-probe-"+Environment.ProcessId+".wav");
+            var file=Path.Combine(Path.GetTempPath(),"AirToss-probe-"+Environment.ProcessId+".wav");
             try{
                 using(var writer=new WaveFileWriter(file,new WaveFormat(48000,16,2))){
                     var signal=new Tones(.002);var buffer=new float[48000*2];signal.Read(buffer,0,buffer.Length);
@@ -76,7 +76,7 @@ internal static class Program
         try{
             await Task.Delay(400);int hr=wp_route((uint)source.Id,args[0]);Console.WriteLine($"set route HRESULT {hr:X8}");Marshal.ThrowExceptionForHR(hr);
             using var sourceEndpoint=devices.GetDevice(args[0]);
-            if(Environment.GetEnvironmentVariable("WINPOD_TEST_MUTED")=="1"){
+            if(Environment.GetEnvironmentVariable("AIRTOSS_TEST_MUTED")=="1" || Environment.GetEnvironmentVariable("WINPOD_TEST_MUTED")=="1"){
                 var sessions=sourceEndpoint.AudioSessionManager.Sessions;
                 for(int i=0;i<sessions.Count;i++){using var s=sessions[i];if(s.GetProcessID==source.Id)s.SimpleAudioVolume.Mute=true;}
             }

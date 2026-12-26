@@ -1,7 +1,7 @@
 using System.Text.Json;
-using WinPod.Core;
+using AirToss.Core;
 using Xunit;
-namespace AirFlash.Tests;
+namespace AirToss.Tests;
 public class DeviceVolumeTests
 {
     private static JsonElement Sample(int? volume, long sequence = 0, string status = "confirmed", bool available = true)

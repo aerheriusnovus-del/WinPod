@@ -7,6 +7,6 @@
     <DebugSymbols Condition="'$(Configuration)'=='Release'">false</DebugSymbols>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Strings.zh.json" WithCulture="false" LogicalName="WinPod.Core.Strings.zh.json"/>
+    <EmbeddedResource Include="Strings.zh.json" WithCulture="false" LogicalName="AirToss.Core.Strings.zh.json"/>
   </ItemGroup>
 </Project>

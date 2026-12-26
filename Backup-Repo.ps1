@@ -1,7 +1,7 @@
 ﻿param(
     [string]$RepoRoot = $PSScriptRoot,
-    [string]$OriginPath = 'A:\WinPod.git',
-    [string]$BundlePath = 'H:\我的云端硬盘\WinPod-backup\WinPod.bundle'
+    [string]$OriginPath = 'A:\AirToss.git',
+    [string]$BundlePath = 'H:\我的云端硬盘\AirToss-backup\AirToss.bundle'
 )
 
 $ErrorActionPreference = 'Stop'

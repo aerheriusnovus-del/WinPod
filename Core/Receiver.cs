@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 public sealed record Receiver(string Id, string Name, string Address, int Port = 7000)
 {
@@ -18,7 +18,7 @@ public sealed record Receiver(string Id, string Name, string Address, int Port =
     public bool IsGroup => Members.Length > 0 || Id.StartsWith("stereo:", StringComparison.Ordinal) || Id.StartsWith("pair:", StringComparison.Ordinal);
     public bool IsBusy => IsGroup ? Members.Any(m => m.IsBusy) : (StatusFlags & ReceiverSessionActiveFlag) != 0;
     public bool Complete => !IsGroup || Members.Length == 2;
-    public string Detail => IsGroup ? L.Format("HomePod stereo · {0}/2", Members.Length) : Model.Length > 0 ? Model : L.Get("AirFlash receiver");
+    public string Detail => IsGroup ? L.Format("HomePod stereo · {0}/2", Members.Length) : Model.Length > 0 ? Model : L.Get("AirToss receiver");
     [JsonIgnore] public IEnumerable<Receiver> Peers => IsGroup ? Members : [this];
     public string TransportKey => string.Join(";", Peers.Select(p => $"{p.Address}:{p.Port}:{p.IsLeader}"));
     public static string PhysicalKey(string identity, string address) => string.IsNullOrWhiteSpace(identity) ? address : identity.Replace(":", "", StringComparison.Ordinal).ToLowerInvariant();

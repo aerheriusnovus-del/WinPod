@@ -1,4 +1,4 @@
-namespace WinPod;
+namespace AirToss;
 
 public static class SliderWheelMath
 {

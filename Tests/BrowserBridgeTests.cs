@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using WinPod;
+using AirToss;
 using Xunit;
 
-namespace WinPod.Tests;
+namespace AirToss.Tests;
 
 public sealed class BrowserBridgeTests
 {
@@ -54,7 +54,7 @@ public sealed class BrowserBridgeTests
     [Fact]
     public async Task LoopbackGetStatusWithoutOriginReturns200WithNoWildcardCors()
     {
-        using var bridge = new BrowserBridge(() => new { app = "WinPod", active = true, effective_delay_ms = 240 }, port: 0);
+        using var bridge = new BrowserBridge(() => new { app = "AirToss", active = true, effective_delay_ms = 240 }, port: 0);
         Assert.True(bridge.Port > 0);
 
         var (code, headers, body) = await SendRawAsync(
@@ -76,7 +76,7 @@ public sealed class BrowserBridgeTests
     [InlineData("moz-extension://12345678-1234-1234-1234-1234567890ab", true)]
     public async Task AllowedExtensionOriginsEchoOriginAndGrantConditionalPrivateNetwork(string origin, bool requestPna)
     {
-        using var bridge = new BrowserBridge(() => new { app = "WinPod", active = false }, port: 0);
+        using var bridge = new BrowserBridge(() => new { app = "AirToss", active = false }, port: 0);
         var pnaLine = requestPna ? "Access-Control-Request-Private-Network: true\r\n" : "";
 
         var (optCode, optHeaders, _) = await SendRawAsync(
@@ -112,7 +112,7 @@ public sealed class BrowserBridgeTests
     [InlineData("chrome-extension://validid:8080")]
     public async Task DisallowedOriginsReturn403WithoutCorsHeaders(string origin)
     {
-        using var bridge = new BrowserBridge(() => new { app = "WinPod" }, port: 0);
+        using var bridge = new BrowserBridge(() => new { app = "AirToss" }, port: 0);
 
         var (code, headers, _) = await SendRawAsync(
             bridge.Port,
@@ -130,7 +130,7 @@ public sealed class BrowserBridgeTests
     [InlineData("[::1]:47891", 200)]
     public async Task HostHeaderValidationBlocksDnsRebinding(string host, int expectedStatus)
     {
-        using var bridge = new BrowserBridge(() => new { app = "WinPod" }, port: 0);
+        using var bridge = new BrowserBridge(() => new { app = "AirToss" }, port: 0);
         var (code, _, _) = await SendRawAsync(
             bridge.Port,
             $"GET /status HTTP/1.1\r\nHost: {host}\r\n\r\n");
@@ -141,7 +141,7 @@ public sealed class BrowserBridgeTests
     [Fact]
     public async Task CrossSiteSecFetchWithoutOriginReturns403()
     {
-        using var bridge = new BrowserBridge(() => new { app = "WinPod" }, port: 0);
+        using var bridge = new BrowserBridge(() => new { app = "AirToss" }, port: 0);
         var (code, _, _) = await SendRawAsync(
             bridge.Port,
             $"GET /status HTTP/1.1\r\nHost: 127.0.0.1:{bridge.Port}\r\nSec-Fetch-Site: cross-site\r\n\r\n");
@@ -152,7 +152,7 @@ public sealed class BrowserBridgeTests
     [Fact]
     public async Task OversizedHeadersAndTooManyHeaderLinesReturn431()
     {
-        using var bridge = new BrowserBridge(() => new { app = "WinPod" }, port: 0);
+        using var bridge = new BrowserBridge(() => new { app = "AirToss" }, port: 0);
         var hugeHeader = new string('a', 9000);
         var (hugeCode, _, _) = await SendRawAsync(
             bridge.Port,
@@ -169,7 +169,7 @@ public sealed class BrowserBridgeTests
     [Fact]
     public async Task MethodNotAllowedUnknownPathAndMalformedRequestReturnExpectedCodes()
     {
-        using var bridge = new BrowserBridge(() => new { app = "WinPod" }, port: 0);
+        using var bridge = new BrowserBridge(() => new { app = "AirToss" }, port: 0);
 
         var (postCode, postHeaders, _) = await SendRawAsync(
             bridge.Port,
@@ -191,7 +191,7 @@ public sealed class BrowserBridgeTests
     [Fact]
     public async Task ConcurrentRequestsAndPortConflictAreHandledCleanly()
     {
-        using var bridge = new BrowserBridge(() => new { app = "WinPod", active = true }, port: 0);
+        using var bridge = new BrowserBridge(() => new { app = "AirToss", active = true }, port: 0);
         string? conflictError = null;
         using var duplicate = new BrowserBridge(() => new { }, msg => conflictError = msg, port: bridge.Port);
         Assert.Equal(0, duplicate.Port);

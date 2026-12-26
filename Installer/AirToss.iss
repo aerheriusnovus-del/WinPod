@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "0.4.0"
+  #define AppVersion "0.5.0"
 #endif
 #define DashPos Pos("-", AppVersion)
 #define CleanNumeric AppVersion
@@ -24,16 +24,16 @@
 #endif
 
 [Setup]
-AppId={{B4E7A2D6-8F1C-4A3E-9C5B-6D2F8E1A7C40}
-AppName=WinPod
+AppId={{7D3F9E4A-2C81-4B6E-9A15-5E8C3F2D7B10}
+AppName=AirToss
 AppVersion={#AppVersion}
-AppVerName=WinPod {#AppVersion}
+AppVerName=AirToss {#AppVersion}
 VersionInfoVersion={#NumericVersion}.0
-AppPublisher=WinPod
-AppPublisherURL=https://github.com/aerheriusnovus-del/WinPod
-AppSupportURL=https://github.com/aerheriusnovus-del/WinPod/releases
-DefaultDirName={localappdata}\Programs\WinPod
-DefaultGroupName=WinPod
+AppPublisher=AirToss
+AppPublisherURL=https://github.com/aerheriusnovus-del/AirToss
+AppSupportURL=https://github.com/aerheriusnovus-del/AirToss/releases
+DefaultDirName={localappdata}\Programs\AirToss
+DefaultGroupName=AirToss
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 PrivilegesRequired=lowest
@@ -42,11 +42,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-SetupIconFile=..\Assets\WinPodSetup.ico
-UninstallDisplayIcon={app}\WinPod.exe
-UninstallDisplayName=WinPod
+SetupIconFile=..\Assets\AirTossSetup.ico
+UninstallDisplayIcon={app}\AirToss.exe
+UninstallDisplayName=AirToss
 OutputDir={#OutputDir}
-OutputBaseFilename=WinPod-Setup-{#AppVersion}-x64
+OutputBaseFilename=AirToss-Setup-{#AppVersion}-x64
 CloseApplications=no
 
 [Languages]
@@ -59,17 +59,18 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 Source: "{#StagingDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\WinPod"; Filename: "{app}\WinPod.exe"
-Name: "{group}\卸载 WinPod"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\WinPod"; Filename: "{app}\WinPod.exe"; Tasks: desktopicon
+Name: "{group}\AirToss"; Filename: "{app}\AirToss.exe"
+Name: "{group}\卸载 AirToss"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\AirToss"; Filename: "{app}\AirToss.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\WinPod.exe"; Description: "立即启动 WinPod"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AirToss.exe"; Description: "立即启动 AirToss"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
-  WinPodAppKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B4E7A2D6-8F1C-4A3E-9C5B-6D2F8E1A7C40}_is1';
-  WinPodLatestUrl = 'https://github.com/aerheriusnovus-del/WinPod/releases/latest';
+  AirTossAppKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7D3F9E4A-2C81-4B6E-9A15-5E8C3F2D7B10}_is1';
+  LegacyWinPodAppKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B4E7A2D6-8F1C-4A3E-9C5B-6D2F8E1A7C40}_is1';
+  AirTossLatestUrl = 'https://github.com/aerheriusnovus-del/AirToss/releases/latest';
   VbCablePageUrl = 'https://vb-audio.com/Cable/';
   VbCableZipUrl = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip';
 
@@ -79,6 +80,8 @@ var
   VbCablePage: TWizardPage;
   PendingUninstallExe: string;
   PendingUninstallDir: string;
+  PendingLegacyUninstallExe: string;
+  PendingLegacyDir: string;
 
 function StripQuotes(const Value: string): string;
 begin
@@ -121,21 +124,21 @@ end;
 
 function IsAllowedReleaseUrl(const Url: string): Boolean;
 begin
-  Result := Pos('https://github.com/aerheriusnovus-del/WinPod/releases/', Lowercase(Trim(Url))) = 1;
+  Result := Pos('https://github.com/aerheriusnovus-del/airtoss/releases/', Lowercase(Trim(Url))) = 1;
 end;
 
-function FindExistingInstall(var InstalledVer, InstalledDir, UninstExe: string): Boolean;
+function FindExistingInstallByKey(const AppKey: string; var InstalledVer, InstalledDir, UninstExe: string): Boolean;
 begin
   Result := False;
   InstalledVer := '';
   InstalledDir := '';
   UninstExe := '';
 
-  if RegKeyExists(HKEY_CURRENT_USER, WinPodAppKey) then
+  if RegKeyExists(HKEY_CURRENT_USER, AppKey) then
   begin
-    RegQueryStringValue(HKEY_CURRENT_USER, WinPodAppKey, 'DisplayVersion', InstalledVer);
-    RegQueryStringValue(HKEY_CURRENT_USER, WinPodAppKey, 'InstallLocation', InstalledDir);
-    RegQueryStringValue(HKEY_CURRENT_USER, WinPodAppKey, 'UninstallString', UninstExe);
+    RegQueryStringValue(HKEY_CURRENT_USER, AppKey, 'DisplayVersion', InstalledVer);
+    RegQueryStringValue(HKEY_CURRENT_USER, AppKey, 'InstallLocation', InstalledDir);
+    RegQueryStringValue(HKEY_CURRENT_USER, AppKey, 'UninstallString', UninstExe);
     UninstExe := StripQuotes(UninstExe);
     if (InstalledDir = '') and (UninstExe <> '') then
       InstalledDir := ExtractFileDir(UninstExe);
@@ -143,11 +146,11 @@ begin
     if Result then Exit;
   end;
 
-  if RegKeyExists(HKEY_LOCAL_MACHINE, WinPodAppKey) then
+  if RegKeyExists(HKEY_LOCAL_MACHINE, AppKey) then
   begin
-    RegQueryStringValue(HKEY_LOCAL_MACHINE, WinPodAppKey, 'DisplayVersion', InstalledVer);
-    RegQueryStringValue(HKEY_LOCAL_MACHINE, WinPodAppKey, 'InstallLocation', InstalledDir);
-    RegQueryStringValue(HKEY_LOCAL_MACHINE, WinPodAppKey, 'UninstallString', UninstExe);
+    RegQueryStringValue(HKEY_LOCAL_MACHINE, AppKey, 'DisplayVersion', InstalledVer);
+    RegQueryStringValue(HKEY_LOCAL_MACHINE, AppKey, 'InstallLocation', InstalledDir);
+    RegQueryStringValue(HKEY_LOCAL_MACHINE, AppKey, 'UninstallString', UninstExe);
     UninstExe := StripQuotes(UninstExe);
     if (InstalledDir = '') and (UninstExe <> '') then
       InstalledDir := ExtractFileDir(UninstExe);
@@ -155,26 +158,56 @@ begin
   end;
 end;
 
-procedure StopRunningWinPod(const TargetDir: string);
+function FindExistingInstall(var InstalledVer, InstalledDir, UninstExe: string): Boolean;
+begin
+  Result := FindExistingInstallByKey(AirTossAppKey, InstalledVer, InstalledDir, UninstExe);
+end;
+
+function FindLegacyWinPodInstall(var LegacyVer, LegacyDir, LegacyUninstExe: string): Boolean;
+var
+  FallbackDir, FallbackUninst: string;
+begin
+  Result := FindExistingInstallByKey(LegacyWinPodAppKey, LegacyVer, LegacyDir, LegacyUninstExe);
+  if Result then Exit;
+
+  FallbackDir := ExpandConstant('{localappdata}\Programs\WinPod');
+  FallbackUninst := AddBackslash(FallbackDir) + 'unins000.exe';
+  if FileExists(FallbackUninst) then
+  begin
+    LegacyVer := '';
+    LegacyDir := FallbackDir;
+    LegacyUninstExe := FallbackUninst;
+    Result := True;
+  end
+  else if FileExists(AddBackslash(FallbackDir) + 'WinPod.exe') then
+  begin
+    LegacyVer := '';
+    LegacyDir := FallbackDir;
+    LegacyUninstExe := '';
+    Result := True;
+  end;
+end;
+
+procedure StopRunningAirToss(const TargetDir: string);
 var
   ResultCode: Integer;
   ScriptPath, ScriptBody, CleanDir, Param: string;
 begin
   CleanDir := RemoveBackslashUnlessRoot(Trim(TargetDir));
-  ScriptPath := ExpandConstant('{tmp}\winpod-stop.ps1');
+  ScriptPath := ExpandConstant('{tmp}\airtoss-stop.ps1');
   ScriptBody :=
     'param([string]$TargetDir)' + #13#10 +
     '$ErrorActionPreference = ''SilentlyContinue''' + #13#10 +
     '$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value' + #13#10 +
     '$sess = (Get-Process -Id $PID).SessionId' + #13#10 +
-    '$pn = "WinPod.v1.$sid.$sess"' + #13#10 +
-    '$names = @(''WinPod'', ''WinPod.Window'', ''winpod-engine'')' + #13#10 +
+    '$pipeNames = @("AirToss.v1.$sid.$sess", "WinPod.v1.$sid.$sess")' + #13#10 +
+    '$names = @(''AirToss'', ''AirToss.Window'', ''airtoss-engine'', ''WinPod'', ''WinPod.Window'', ''winpod-engine'')' + #13#10 +
     '$normDir = ''''' + #13#10 +
     'if ($TargetDir) { $normDir = $TargetDir.Trim().TrimEnd(''\'') + ''\'' }' + #13#10 +
     'function Get-TargetProcs {' + #13#10 +
     '  $cim = @{}' + #13#10 +
     '  try {' + #13#10 +
-    '    foreach ($w in (Get-CimInstance Win32_Process -Filter "SessionId = $sess AND (Name = ''WinPod.exe'' OR Name = ''WinPod.Window.exe'' OR Name = ''winpod-engine.exe'')")) {' + #13#10 +
+    '    foreach ($w in (Get-CimInstance Win32_Process -Filter "SessionId = $sess AND (Name = ''AirToss.exe'' OR Name = ''AirToss.Window.exe'' OR Name = ''airtoss-engine.exe'' OR Name = ''WinPod.exe'' OR Name = ''WinPod.Window.exe'' OR Name = ''winpod-engine.exe'')")) {' + #13#10 +
     '      if ($w.ExecutablePath) { $cim[[int]$w.ProcessId] = $w.ExecutablePath }' + #13#10 +
     '    }' + #13#10 +
     '  } catch {}' + #13#10 +
@@ -197,15 +230,17 @@ begin
     '}' + #13#10 +
     '$procs = @(Get-TargetProcs)' + #13#10 +
     'if ($procs.Count -eq 0) { exit 0 }' + #13#10 +
-    'try {' + #13#10 +
-    '  $pipe = [IO.Pipes.NamedPipeClientStream]::new(''.'', $pn, [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)' + #13#10 +
-    '  $pipe.Connect(1200)' + #13#10 +
-    '  $w = [IO.StreamWriter]::new($pipe, [Text.UTF8Encoding]::new($false), 1024, $true)' + #13#10 +
-    '  $r = [IO.StreamReader]::new($pipe, [Text.UTF8Encoding]::new($false), $false, 1024, $true)' + #13#10 +
-    '  $w.WriteLine(''{"Action":"exit"}''); $w.Flush()' + #13#10 +
-    '  $t = $r.ReadLineAsync(); $null = $t.Wait(2000)' + #13#10 +
-    '  $r.Dispose(); $w.Dispose(); $pipe.Dispose()' + #13#10 +
-    '} catch {}' + #13#10 +
+    'foreach ($pn in $pipeNames) {' + #13#10 +
+    '  try {' + #13#10 +
+    '    $pipe = [IO.Pipes.NamedPipeClientStream]::new(''.'', $pn, [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)' + #13#10 +
+    '    $pipe.Connect(1200)' + #13#10 +
+    '    $w = [IO.StreamWriter]::new($pipe, [Text.UTF8Encoding]::new($false), 1024, $true)' + #13#10 +
+    '    $r = [IO.StreamReader]::new($pipe, [Text.UTF8Encoding]::new($false), $false, 1024, $true)' + #13#10 +
+    '    $w.WriteLine(''{"Action":"exit"}''); $w.Flush()' + #13#10 +
+    '    $t = $r.ReadLineAsync(); $null = $t.Wait(2000)' + #13#10 +
+    '    $r.Dispose(); $w.Dispose(); $pipe.Dispose()' + #13#10 +
+    '  } catch {}' + #13#10 +
+    '}' + #13#10 +
     '$deadline = [DateTime]::UtcNow.AddMilliseconds(6000)' + #13#10 +
     'while ([DateTime]::UtcNow -lt $deadline) {' + #13#10 +
     '  $procs = @(Get-TargetProcs)' + #13#10 +
@@ -232,12 +267,15 @@ end;
 function InitializeSetup(): Boolean;
 var
   InstalledVer, InstalledDir, UninstExe, DisplayVer, DisplayDir, CleanInst, CleanApp, Msg: string;
+  LegacyVer, LegacyDir, LegacyUninstExe, LegacyDisplayVer, LegacyDisplayDir: string;
   InstPacked, AppPacked: Int64;
   Choice, Cmp: Integer;
 begin
   Result := True;
   PendingUninstallExe := '';
   PendingUninstallDir := '';
+  PendingLegacyUninstallExe := '';
+  PendingLegacyDir := '';
   if WizardSilent() then Exit;
 
   if FindExistingInstall(InstalledVer, InstalledDir, UninstExe) then
@@ -254,7 +292,7 @@ begin
       Cmp := ComparePackedVersion(InstPacked, AppPacked);
       if Cmp > 0 then
       begin
-        Msg := '检测到本机已安装更新版本 WinPod v' + DisplayVer + '（当前安装包为 v{#AppVersion}）。' + #13#10 +
+        Msg := '检测到本机已安装更新版本 AirToss v' + DisplayVer + '（当前安装包为 v{#AppVersion}）。' + #13#10 +
                '安装目录：' + DisplayDir + #13#10#13#10 +
                '为避免错误降级，请选择操作：' + #13#10 +
                '• 点击“是”：卸载较高版本并安装 v{#AppVersion}（保留个人配置与音箱记录）' + #13#10 +
@@ -270,7 +308,7 @@ begin
       end
       else if Cmp = 0 then
       begin
-        Msg := '检测到本机已安装 WinPod v' + DisplayVer + '。' + #13#10 +
+        Msg := '检测到本机已安装 AirToss v' + DisplayVer + '。' + #13#10 +
                '安装目录：' + DisplayDir + #13#10#13#10 +
                '为避免重复安装或重复下载，请先选择操作：' + #13#10 +
                '• 点击“是”：卸载现有版本并重新安装（保留个人配置与音箱记录）' + #13#10 +
@@ -286,7 +324,7 @@ begin
       end
       else
       begin
-        Msg := '检测到本机已安装旧版 WinPod v' + DisplayVer + '（当前安装包为 v{#AppVersion}）。' + #13#10 +
+        Msg := '检测到本机已安装旧版 AirToss v' + DisplayVer + '（当前安装包为 v{#AppVersion}）。' + #13#10 +
                '安装目录：' + DisplayDir + #13#10#13#10 +
                '• 点击“是”：先卸载旧版再重新安装（保留个人配置）' + #13#10 +
                '• 点击“否”：直接覆盖升级' + #13#10 +
@@ -303,7 +341,7 @@ begin
     end
     else
     begin
-      Msg := '检测到本机已安装 WinPod（版本信息：' + DisplayVer + '）。' + #13#10 +
+      Msg := '检测到本机已安装 AirToss（版本信息：' + DisplayVer + '）。' + #13#10 +
              '安装目录：' + DisplayDir + #13#10#13#10 +
              '• 点击“是”：先卸载现有版本再重新安装（保留个人配置）' + #13#10 +
              '• 点击“否”：直接覆盖安装' + #13#10 +
@@ -317,6 +355,28 @@ begin
       else if Choice = IDCANCEL then
         Result := False;
     end;
+  end;
+
+  if Result and FindLegacyWinPodInstall(LegacyVer, LegacyDir, LegacyUninstExe) then
+  begin
+    LegacyDisplayVer := LegacyVer;
+    if LegacyDisplayVer = '' then LegacyDisplayVer := '未知版本';
+    LegacyDisplayDir := LegacyDir;
+    if LegacyDisplayDir = '' then LegacyDisplayDir := '（默认目录）';
+
+    Msg := '检测到本机安装有旧名称版本 WinPod（' + LegacyDisplayVer + '）。' + #13#10 +
+           '本项目现已正式更名为 AirToss，WinPod 为历史旧名称。' + #13#10 +
+           '旧版目录：' + LegacyDisplayDir + #13#10#13#10 +
+           '• 点击“是”：在安装 AirToss v{#AppVersion} 前自动卸载旧名称 WinPod（完整保留个人配置、均衡器规则与 HomePod 配对记录，首次启动 AirToss 时自动迁移）' + #13#10 +
+           '• 点击“否”：取消安装并退出';
+    Choice := MsgBox(Msg, mbConfirmation, MB_YESNO);
+    if Choice = IDYES then
+    begin
+      PendingLegacyUninstallExe := LegacyUninstExe;
+      PendingLegacyDir := LegacyDir;
+    end
+    else
+      Result := False;
   end;
 end;
 
@@ -332,7 +392,7 @@ begin
   try
     try
       Req := CreateOleObject('WinHttp.WinHttpRequest.5.1');
-      Req.Open('HEAD', WinPodLatestUrl, False);
+      Req.Open('HEAD', AirTossLatestUrl, False);
       Req.SetTimeouts(4000, 4000, 4000, 4000);
       Req.Option(6) := False;
       Req.Send('');
@@ -359,7 +419,7 @@ begin
                     '提示：中国大陆若无法直连 GitHub，请先开启代理后下载。', mbConfirmation, MB_YESNO) = IDYES then
           begin
             if not IsAllowedReleaseUrl(Location) then
-              Location := WinPodLatestUrl;
+              Location := AirTossLatestUrl;
             ShellExec('open', Location, '', '', SW_SHOW, ewNoWait, Code);
           end;
         end
@@ -423,7 +483,7 @@ begin
   UpdateHintLabel.Top := CheckUpdateBtn.Top + CheckUpdateBtn.Height + ScaleY(8);
   UpdateHintLabel.Width := WizardForm.WelcomeLabel2.Width;
   UpdateHintLabel.WordWrap := True;
-  UpdateHintLabel.Caption := '当前版本：v{#AppVersion}。若遇 SmartScreen 提示，点“更多信息 → 仍要运行”即可。';
+  UpdateHintLabel.Caption := '当前版本：v{#AppVersion}（原 WinPod 已更名为 AirToss）。若遇 SmartScreen 提示，点“更多信息 → 仍要运行”即可。';
 
   VbCablePage := CreateCustomPage(wpSelectTasks,
     '可选组件：VB-CABLE 虚拟声卡',
@@ -438,7 +498,7 @@ begin
   if IsVbCableInstalled() then
     StatusLbl.Caption := '本机状态：已检测到 VB-CABLE 虚拟声卡，安装完成后可直接使用完整功能。'
   else
-    StatusLbl.Caption := '本机状态：未检测到 VB-CABLE。不安装也可直接点击“下一步”装好 WinPod，使用免虚拟声卡直连听歌/看视频。';
+    StatusLbl.Caption := '本机状态：未检测到 VB-CABLE。不安装也可直接点击“下一步”装好 AirToss，使用免虚拟声卡直连听歌/看视频。';
 
   DirectBtn := TNewButton.Create(VbCablePage);
   DirectBtn.Parent := VbCablePage.Surface;
@@ -468,29 +528,51 @@ begin
     '如需开启“逐程序均衡器”，请点击上方按钮自行下载（官方源中国大陆通常可直接下载）：' + #13#10 +
     '1. 先将下载的 VBCABLE_Driver_Pack46.zip 完整解压到文件夹（不要在压缩包里直接点开）；' + #13#10 +
     '2. 右键解压后的 VBCABLE_Setup_x64.exe →“以管理员身份运行”→ 点击 Install Driver；' + #13#10 +
-    '3. 安装完成后重启一次电脑，再在 WinPod“设置 → 音频”中选用即可。' + #13#10#13#10 +
+    '3. 安装完成后重启一次电脑，再在 AirToss“设置 → 音频”中选用即可。' + #13#10#13#10 +
     '注：因 VB-Audio 许可协议限制，第三方安装包不可直接内置分发其驱动文件。';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
-  AppDir: string;
+  AppDir, LegacyPrefix, RunVal: string;
 begin
   Result := '';
   AppDir := ExpandConstant('{app}');
-  StopRunningWinPod(AppDir);
+  StopRunningAirToss(AppDir);
   if (PendingUninstallDir <> '') and (CompareText(RemoveBackslashUnlessRoot(PendingUninstallDir), RemoveBackslashUnlessRoot(AppDir)) <> 0) then
-    StopRunningWinPod(PendingUninstallDir);
+    StopRunningAirToss(PendingUninstallDir);
+  if PendingLegacyDir <> '' then
+    StopRunningAirToss(PendingLegacyDir);
 
   if (PendingUninstallExe <> '') and FileExists(PendingUninstallExe) then
   begin
     if not Exec(PendingUninstallExe, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /KEEPDATA', '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
     begin
-      Result := '现有版本卸载未完成（退出码 ' + IntToStr(Code) + '），请先在系统设置中手动卸载后再试。';
+      Result := '现有 AirToss 版本卸载未完成（退出码 ' + IntToStr(Code) + '），请先在系统设置中手动卸载后再试。';
       Exit;
     end;
-    StopRunningWinPod(AppDir);
+    StopRunningAirToss(AppDir);
+  end;
+
+  if (PendingLegacyUninstallExe <> '') and FileExists(PendingLegacyUninstallExe) then
+  begin
+    if not Exec(PendingLegacyUninstallExe, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /KEEPDATA', '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    begin
+      Result := '旧名称版本 WinPod 卸载未完成（退出码 ' + IntToStr(Code) + '），请先在系统设置中手动卸载 WinPod 后再试。';
+      Exit;
+    end;
+    StopRunningAirToss(PendingLegacyDir);
+  end;
+
+  if PendingLegacyDir <> '' then
+  begin
+    LegacyPrefix := Lowercase(AddBackslash(PendingLegacyDir));
+    if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WinPod', RunVal) then
+    begin
+      if Pos(LegacyPrefix, Lowercase(RunVal)) > 0 then
+        RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WinPod');
+    end;
   end;
 end;
 
@@ -507,17 +589,17 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
-    StopRunningWinPod(ExpandConstant('{app}'));
+    StopRunningAirToss(ExpandConstant('{app}'));
     Exit;
   end;
 
   if CurUninstallStep = usPostUninstall then
   begin
     AppPrefix := Lowercase(AddBackslash(ExpandConstant('{app}')));
-    if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WinPod', RunVal) then
+    if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'AirToss', RunVal) then
     begin
       if Pos(AppPrefix, Lowercase(RunVal)) > 0 then
-        RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WinPod');
+        RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'AirToss');
     end;
 
     KeepData := False;
@@ -529,7 +611,7 @@ begin
 
     if (not UninstallSilent()) and (not KeepData) then
     begin
-      DataDir := ExpandConstant('{localappdata}\WinPod');
+      DataDir := ExpandConstant('{localappdata}\AirToss');
       if DirExists(DataDir) then
       begin
         if MsgBox('是否同时清理个人配置、均衡器规则与音箱配对记录？' + #13#10 + '目录：' + DataDir,

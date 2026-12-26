@@ -1,4 +1,4 @@
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 public static class DiscoveryPolicy
 {

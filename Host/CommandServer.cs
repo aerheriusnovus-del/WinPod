@@ -1,7 +1,7 @@
 using System.IO.Pipes;
 using System.Text.Json;
 
-namespace WinPod;
+namespace AirToss;
 
 internal sealed class CommandServer : IDisposable
 {

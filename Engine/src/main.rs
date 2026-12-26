@@ -1,5 +1,5 @@
-//! Versioned JSONL IPC interface for WinPod audio streaming. stdout is exclusively structured IPC.
-use winpod_engine::{
+//! Versioned JSONL IPC interface for AirToss audio streaming. stdout is exclusively structured IPC.
+use airtoss_engine::{
     rtsp::Cancellation,
     session::{StreamOptions, run_with_volume},
 };
@@ -40,7 +40,7 @@ struct Running {
     worker: Option<JoinHandle<()>>,
     gain: std::sync::Arc<std::sync::atomic::AtomicU32>,
     pending_pin: Option<std::sync::mpsc::Sender<String>>,
-    volume: winpod_engine::volume::Control,
+    volume: airtoss_engine::volume::Control,
 }
 impl Drop for Running {
     fn drop(&mut self) {
@@ -144,12 +144,12 @@ fn main() {
                 let gain =
                     std::sync::Arc::new(std::sync::atomic::AtomicU32::new(options.gain.to_bits()));
                 let worker_gain = gain.clone();
-                let volume = winpod_engine::volume::Control::default();
+                let volume = airtoss_engine::volume::Control::default();
                 let worker_volume = volume.clone();
                 let worker = thread::spawn(move || {
                     let emit = |e| send(&request.id, &request.session_id, e);
                     if let Err(error) = run_with_volume(options, worker_cancel, worker_gain, worker_volume, emit) {
-                        emit(winpod_engine::transport::error_event(&error));
+                        emit(airtoss_engine::transport::error_event(&error));
                     }
                 });
                 running = Some(Running {
@@ -166,7 +166,7 @@ fn main() {
                     if let (Some(percent), Some(sequence)) = (
                         request.params.get("volume").and_then(Value::as_u64).filter(|v| *v <= 100),
                         request.params.get("sequence").and_then(Value::as_u64).filter(|v| *v > 0)) {
-                        r.volume.set(winpod_engine::volume::Command { sequence, percent: percent as u8 });
+                        r.volume.set(airtoss_engine::volume::Command { sequence, percent: percent as u8 });
                     } else {
                         send(&request.id, &request.session_id, json!({"event":"device_volume_error","message":"invalid device volume command"}));
                     }
@@ -207,7 +207,7 @@ fn main() {
                 }
             }
             "pair" => {
-                let peer: winpod_engine::session::Peer = match serde_json::from_value(
+                let peer: airtoss_engine::session::Peer = match serde_json::from_value(
                     request.params.get("peer").cloned().unwrap_or(Value::Null),
                 ) {
                     Ok(peer) => peer,
@@ -229,7 +229,7 @@ fn main() {
                 let (tx, rx) = std::sync::mpsc::channel::<String>();
                 let worker = thread::spawn(move || {
                     let result = (|| -> anyhow::Result<()> {
-                        let mut conn = winpod_engine::rtsp::Connection::connect(
+                        let mut conn = airtoss_engine::rtsp::Connection::connect(
                             std::net::SocketAddr::new(peer.host, peer.port),
                             child_cancel.clone(),
                         )?;
@@ -240,7 +240,7 @@ fn main() {
                             .and_then(plist::Value::as_string)
                             .ok_or_else(|| anyhow::anyhow!("missing device identifier"))?
                             .to_owned();
-                        let credentials = winpod_engine::auth::pair_prompt(&mut conn, || {
+                        let credentials = airtoss_engine::auth::pair_prompt(&mut conn, || {
                             send(
                                 &request.id,
                                 &request.session_id,
@@ -261,8 +261,8 @@ fn main() {
                                 }
                             }
                         })?;
-                        winpod_engine::credentials::save(
-                            &winpod_engine::credentials::directory(),
+                        airtoss_engine::credentials::save(
+                            &airtoss_engine::credentials::directory(),
                             &device_id,
                             &credentials,
                         )?;
@@ -277,7 +277,7 @@ fn main() {
                         send(
                             &request.id,
                             &request.session_id,
-                            winpod_engine::transport::error_event(&error),
+                            airtoss_engine::transport::error_event(&error),
                         );
                     }
                 });
@@ -287,7 +287,7 @@ fn main() {
                     worker: Some(worker),
                     gain: std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0)),
                     pending_pin: Some(tx),
-                    volume: winpod_engine::volume::Control::default(),
+                    volume: airtoss_engine::volume::Control::default(),
                 });
             }
             "stop" => {

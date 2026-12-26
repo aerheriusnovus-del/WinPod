@@ -14,7 +14,7 @@ using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 public sealed partial class MainWindow
 {

@@ -20,7 +20,7 @@ pub fn directory() -> PathBuf {
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_default()
-        .join("WinPod/native-credentials")
+        .join("AirToss/native-credentials")
 }
 pub fn path(root: &Path, id: &str) -> PathBuf {
     let normalized = id.replace(':', "").to_ascii_lowercase();

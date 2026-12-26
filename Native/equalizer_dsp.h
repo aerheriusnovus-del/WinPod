@@ -3,7 +3,7 @@
 #include <array>
 #include <cmath>
 
-namespace winpod {
+namespace airtoss {
 struct Stereo { double left=0, right=0; };
 
 // Two-block lookahead limiter (2 * 96 = 192 frames, ~4.0 ms at 48 kHz).

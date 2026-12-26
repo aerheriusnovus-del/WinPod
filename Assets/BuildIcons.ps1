@@ -123,15 +123,15 @@ function Write-Icon([string]$path, $frames) {
 
 $master = [Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'Ripple-master.png'))
 try {
-    foreach ($variant in 'WinPod', 'TrayIdle') {
+    foreach ($variant in 'AirToss', 'TrayIdle') {
         $art = New-RippleArtwork $master ($variant -eq 'TrayIdle')
         try {
             $frames = foreach ($size in 16, 20, 24, 32, 48, 64, 128, 256) {
                 [pscustomobject]@{ Size = $size; Png = Get-PngFrame $art $size }
             }
             Write-Icon (Join-Path $PSScriptRoot "$variant.ico") $frames
-            if ($variant -eq 'WinPod') {
-                [IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'WinPod.png'), ($frames | Where-Object Size -eq 128).Png)
+            if ($variant -eq 'AirToss') {
+                [IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'AirToss.png'), ($frames | Where-Object Size -eq 128).Png)
                 Write-Icon (Join-Path $PSScriptRoot 'TrayActive.ico') $frames
             }
         } finally { $art.Dispose() }
@@ -142,6 +142,6 @@ try {
         $setupFrames = foreach ($size in 16, 20, 24, 32, 48, 64, 128, 256) {
             [pscustomobject]@{ Size = $size; Png = Get-PngFrame $setupArt $size }
         }
-        Write-Icon (Join-Path $PSScriptRoot 'WinPodSetup.ico') $setupFrames
+        Write-Icon (Join-Path $PSScriptRoot 'AirTossSetup.ico') $setupFrames
     } finally { $setupArt.Dispose() }
 } finally { $master.Dispose() }

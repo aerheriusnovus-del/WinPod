@@ -1,7 +1,7 @@
-using WinPod;
+using AirToss;
 using Xunit;
 
-namespace AirFlash.Tests;
+namespace AirToss.Tests;
 
 public sealed class ImageDownscalerTests
 {

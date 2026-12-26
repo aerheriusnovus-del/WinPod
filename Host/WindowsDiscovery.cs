@@ -3,8 +3,8 @@ using System.ComponentModel;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
-using WinPod.Core;
-namespace WinPod.Services;
+using AirToss.Core;
+namespace AirToss.Services;
 // Windows DNS-SD callbacks are rooted statically; native context is an opaque token, never a GC pointer.
 public sealed class WindowsDiscovery : IDiscoveryService
 {

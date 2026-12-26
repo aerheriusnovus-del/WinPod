@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 public abstract class ObservableObject : INotifyPropertyChanged
 {

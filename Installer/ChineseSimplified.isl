@@ -98,7 +98,7 @@ NewFolderName=新建文件夹
 
 ; *** "Welcome" wizard page
 WelcomeLabel1=欢迎使用 [name] 安装向导
-WelcomeLabel2=这将在您的计算机上安装 [name/ver]。%n%n内置 .NET 10 与 Windows App SDK 运行时，装完即可直接运行。建议先关闭正在运行的 WinPod 再继续。
+WelcomeLabel2=这将在您的计算机上安装 [name/ver]。%n%n内置 .NET 10 与 Windows App SDK 运行时，装完即可直接运行。建议先关闭正在运行的 AirToss 再继续。
 
 ; *** "Password" wizard page
 WizardPassword=密码

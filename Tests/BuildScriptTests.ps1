@@ -18,7 +18,7 @@ function Expect-Refused([string[]]$extraArgs, [string]$label) {
     Assert $threw "Expected build.ps1 to refuse: $label"
 }
 
-$tempBase = Join-Path ([IO.Path]::GetTempPath()) ('winpod-build-guard-' + [Guid]::NewGuid().ToString('N'))
+$tempBase = Join-Path ([IO.Path]::GetTempPath()) ('airtoss-build-guard-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempBase -Force | Out-Null
 try {
     # 1. Repository root must always be refused.
@@ -36,7 +36,7 @@ try {
     # 3. Installed-looking directory with unins000.exe must always be refused.
     $installedDir = Join-Path $tempBase 'installed-app'
     New-Item -ItemType Directory -Path $installedDir -Force | Out-Null
-    'exe' | Set-Content -LiteralPath (Join-Path $installedDir 'WinPod.exe') -Encoding ascii
+    'exe' | Set-Content -LiteralPath (Join-Path $installedDir 'AirToss.exe') -Encoding ascii
     'unins' | Set-Content -LiteralPath (Join-Path $installedDir 'unins000.exe') -Encoding ascii
     Expect-Refused @('-Output', $installedDir, '-ForceCleanOutput') 'installed dir with unins000.exe'
     Assert (Test-Path -LiteralPath (Join-Path $installedDir 'unins000.exe')) 'unins000.exe was deleted'
@@ -50,10 +50,10 @@ try {
     # 5. Protected system/user root must always be refused.
     Expect-Refused @('-Output', $env:USERPROFILE, '-ForceCleanOutput') 'USERPROFILE'
 
-    # 6. Verify Assert-SafeOutputDirectory allows empty dir and previous WinPod output (without uninstaller)
+    # 6. Verify Assert-SafeOutputDirectory allows empty dir and previous AirToss/WinPod output (without uninstaller)
     $prevOut = Join-Path $tempBase 'prev-output'
     New-Item -ItemType Directory -Path $prevOut -Force | Out-Null
-    'exe' | Set-Content -LiteralPath (Join-Path $prevOut 'WinPod.exe') -Encoding ascii
+    'exe' | Set-Content -LiteralPath (Join-Path $prevOut 'AirToss.exe') -Encoding ascii
     $tokens = $null; $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($buildScript, [ref]$tokens, [ref]$errors)
     Assert ($errors.Count -eq 0) "build.ps1 parse errors: $($errors -join '; ')"

@@ -14,7 +14,7 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     $Version = $props.Project.PropertyGroup.Version.Trim()
 }
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    throw 'Could not determine WinPod version from Directory.Build.props.'
+    throw 'Could not determine AirToss version from Directory.Build.props.'
 }
 
 $isccCandidates = @(
@@ -46,7 +46,7 @@ $buildArgs = @{
 if ($SkipNative) { $buildArgs.SkipNative = $true }
 if ($SkipEngine) { $buildArgs.SkipEngine = $true }
 
-Write-Output "Building portable WinPod $Version into staging directory..."
+Write-Output "Building portable AirToss $Version into staging directory..."
 & (Join-Path $PSScriptRoot 'build.ps1') @buildArgs
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
@@ -55,12 +55,12 @@ if (-not (Test-Path -LiteralPath $OutputDir)) {
 }
 $resolvedOut = (Resolve-Path -LiteralPath $OutputDir).Path
 
-$issPath = Join-Path $PSScriptRoot 'Installer\WinPod.iss'
+$issPath = Join-Path $PSScriptRoot 'Installer\AirToss.iss'
 Write-Output "Compiling installer via $iscc ..."
 & $iscc "/DAppVersion=$Version" "/DStagingDir=$stagingDir" "/DOutputDir=$resolvedOut" "/DLangFile=$langFile" $issPath
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-$setupExe = Join-Path $resolvedOut "WinPod-Setup-$Version-x64.exe"
+$setupExe = Join-Path $resolvedOut "AirToss-Setup-$Version-x64.exe"
 if (-not (Test-Path -LiteralPath $setupExe)) {
     throw "Expected installer was not produced: $setupExe"
 }
@@ -69,7 +69,7 @@ $hash = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInva
 Set-Content -LiteralPath "$setupExe.sha256" -Value "$hash  $(Split-Path -Leaf $setupExe)" -Encoding ascii
 
 if ($BuildPortableZip) {
-    $portableZip = Join-Path $resolvedOut "WinPod-Portable-$Version-x64.zip"
+    $portableZip = Join-Path $resolvedOut "AirToss-Portable-$Version-x64.zip"
     if (Test-Path -LiteralPath $portableZip) {
         Remove-Item -LiteralPath $portableZip -Force
     }

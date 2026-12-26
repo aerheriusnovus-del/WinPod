@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 // The native caption owns hit testing and the modal move/size loop.
 internal sealed class WindowMotion : IDisposable

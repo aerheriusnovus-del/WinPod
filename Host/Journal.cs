@@ -1,6 +1,6 @@
-using WinPod.Core;
+using AirToss.Core;
 
-namespace WinPod;
+namespace AirToss;
 
 internal sealed class Journal
 {

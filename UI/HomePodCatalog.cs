@@ -1,6 +1,6 @@
 using System.IO;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 internal sealed record HomePodColor(string Key, string Name);
 

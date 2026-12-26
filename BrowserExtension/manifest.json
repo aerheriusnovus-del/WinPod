@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "WinPod 音画同步伴侣",
-  "version": "1.3.0",
-  "description": "自动同步 WinPod / HomePod AirPlay 延迟，在观看网页视频（含 B 站与 YouTube）时延迟画面对齐音画。",
+  "name": "AirToss 音画同步伴侣",
+  "version": "1.4.0",
+  "description": "自动同步 AirToss（原 WinPod） / HomePod AirPlay 延迟，在观看网页视频（含 B 站与 YouTube）时延迟画面对齐音画。",
   "icons": {
     "128": "icon128.png"
   },
@@ -40,7 +40,7 @@
     }
   ],
   "action": {
-    "default_title": "WinPod 音画同步伴侣",
+    "default_title": "AirToss 音画同步伴侣",
     "default_popup": "popup.html",
     "default_icon": {
       "128": "icon128.png"

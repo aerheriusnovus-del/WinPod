@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.UI;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 internal sealed record CalibrationOutcome(bool Save, bool Clear, int OffsetMs);
 
@@ -166,7 +166,7 @@ internal static class SyncCalibratorDialog
         copyBtn.Click += (_, _) =>
         {
             var pkg = new DataPackage();
-            pkg.SetText($"WinPod 音画校准偏移 {offsetMs} ms | PotPlayer 同步: -{offsetMs} ms | mpv: --audio-delay=-{offsetMs / 1000.0:F3}");
+            pkg.SetText($"AirToss 音画校准偏移 {offsetMs} ms | PotPlayer 同步: -{offsetMs} ms | mpv: --audio-delay=-{offsetMs / 1000.0:F3}");
             Clipboard.SetContent(pkg);
             copyBtn.Content = "已复制";
         };
@@ -373,7 +373,7 @@ internal static class SyncCalibratorDialog
             }
 
             lastHwTick = Stopwatch.GetTimestamp();
-            worker = new Thread(RefillLoop) { IsBackground = true, Name = "WinPod.CalibratorAudio" };
+            worker = new Thread(RefillLoop) { IsBackground = true, Name = "AirToss.CalibratorAudio" };
             worker.Start();
         }
 

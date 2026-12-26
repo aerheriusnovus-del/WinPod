@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace WinPod.Tests;
+namespace AirToss.Tests;
 
 public class SliderWheelMathTests
 {

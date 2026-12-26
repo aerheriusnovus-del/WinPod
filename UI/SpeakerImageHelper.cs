@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
 using Windows.Storage;
 
-namespace WinPod.UI;
+namespace AirToss.UI;
 
 internal static class SpeakerImageHelper
 {

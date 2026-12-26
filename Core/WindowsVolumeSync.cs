@@ -1,4 +1,4 @@
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 public sealed record WindowsEndpointVolume(string EndpointId, int Percent, bool Muted, bool IsOwnChange, bool IsMuteToggle = false);
 

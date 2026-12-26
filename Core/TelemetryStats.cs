@@ -1,4 +1,4 @@
-namespace WinPod;
+namespace AirToss;
 
 public sealed record SeriesStats(
     int Count,
@@ -12,7 +12,7 @@ public sealed record SeriesStats(
 
 /// <summary>
 /// Shared summary statistics and Y-axis mapping for the telemetry chart.
-/// Pure managed math so WinPod.Tests can verify scaling and percentiles without WinUI.
+/// Pure managed math so AirToss.Tests can verify scaling and percentiles without WinUI.
 /// </summary>
 public static class TelemetryStats
 {

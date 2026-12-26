@@ -13,6 +13,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "airtoss-engine"
+version = "0.5.0"
+dependencies = [
+ "alac",
+ "alac-encoder",
+ "anyhow",
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hkdf",
+ "num-bigint",
+ "plist",
+ "rand",
+ "rubato",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "uuid",
+ "windows",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
 name = "alac"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -981,30 +1005,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b66463ad2e0ea3bbf808b7f1d371311c80e115c0b71d60efc142cafbcfb057a6"
 dependencies = [
  "windows-link",
-]
-
-[[package]]
-name = "winpod-engine"
-version = "0.4.0"
-dependencies = [
- "alac",
- "alac-encoder",
- "anyhow",
- "chacha20poly1305",
- "ed25519-dalek",
- "hkdf",
- "num-bigint",
- "plist",
- "rand",
- "rubato",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "uuid",
- "windows",
- "x25519-dalek",
- "zeroize",
 ]
 
 [[package]]

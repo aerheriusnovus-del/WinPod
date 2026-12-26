@@ -11,10 +11,10 @@ const DEFAULT_PREFS = {
 };
 
 let prefs = { ...DEFAULT_PREFS, disabledHosts: {} };
-let winpodStatus = {
+let airtossStatus = {
   online: false,
   active: false,
-  status: "未检测到 WinPod",
+  status: "未检测到 AirToss",
   device: "",
   latency_ms: 0,
   calibrated_offset_ms: null,
@@ -51,8 +51,8 @@ function computeDelayForHost(host) {
   if (!prefs.enabled) return 0;
   if (host && prefs.disabledHosts[host]) return 0;
   if (prefs.autoFollow) {
-    if (!winpodStatus.online || !winpodStatus.active) return 0;
-    const base = winpodStatus.effective_delay_ms ?? 0;
+    if (!airtossStatus.online || !airtossStatus.active) return 0;
+    const base = airtossStatus.effective_delay_ms ?? 0;
     return clamp(base + prefs.manualOffsetMs, 0, MAX_DELAY_MS);
   }
   return clamp(prefs.manualDelayMs, 0, MAX_DELAY_MS);
@@ -62,8 +62,8 @@ function updateBadge() {
   let badgeDelay = 0;
   if (prefs.enabled) {
     if (prefs.autoFollow) {
-      badgeDelay = winpodStatus.online && winpodStatus.active
-        ? clamp((winpodStatus.effective_delay_ms ?? 0) + prefs.manualOffsetMs, 0, MAX_DELAY_MS)
+      badgeDelay = airtossStatus.online && airtossStatus.active
+        ? clamp((airtossStatus.effective_delay_ms ?? 0) + prefs.manualOffsetMs, 0, MAX_DELAY_MS)
         : 0;
     } else {
       badgeDelay = clamp(prefs.manualDelayMs, 0, MAX_DELAY_MS);
@@ -80,7 +80,7 @@ function pushStateToPort(port, meta) {
       type: "state",
       delayMs: computeDelayForHost(meta.host),
       prefs,
-      winpod: winpodStatus
+      airtoss: airtossStatus
     });
   } catch {
     ports.delete(port);
@@ -94,7 +94,7 @@ function broadcastState() {
   }
 }
 
-async function pollWinPod() {
+async function pollAirToss() {
   if (currentPollPromise) return currentPollPromise;
   currentPollPromise = (async () => {
     try {
@@ -105,7 +105,7 @@ async function pollWinPod() {
         const resp = await fetch(STATUS_URL, { cache: "no-store", signal: controller.signal });
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         const data = await resp.json();
-        winpodStatus = {
+        airtossStatus = {
           online: true,
           active: Boolean(data.active),
           status: data.status || "就绪",
@@ -118,10 +118,10 @@ async function pollWinPod() {
         clearTimeout(timer);
       }
     } catch {
-      winpodStatus = {
+      airtossStatus = {
         online: false,
         active: false,
-        status: "未运行 WinPod",
+        status: "未运行 AirToss",
         device: "",
         latency_ms: 0,
         calibrated_offset_ms: null,
@@ -138,8 +138,8 @@ async function pollWinPod() {
 
 function ensurePolling() {
   if (ports.size > 0 && !pollTimer) {
-    pollWinPod();
-    pollTimer = setInterval(pollWinPod, POLL_MS);
+    pollAirToss();
+    pollTimer = setInterval(pollAirToss, POLL_MS);
   } else if (ports.size === 0 && pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
@@ -169,16 +169,16 @@ function summarizeTabTelemetry(tabId) {
 
 chrome.runtime.onInstalled.addListener(async () => {
   await ensurePrefsLoaded();
-  await pollWinPod();
+  await pollAirToss();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   await ensurePrefsLoaded();
-  await pollWinPod();
+  await pollAirToss();
 });
 
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name !== "winpod-video") return;
+  if (port.name !== "airtoss-video") return;
 
   const meta = {
     host: "",
@@ -200,7 +200,7 @@ chrome.runtime.onConnect.addListener((port) => {
       meta.kind = typeof msg.kind === "string" ? msg.kind : "";
       meta.drmBlocked = Boolean(msg.drmBlocked);
       ensurePrefsLoaded().then(async () => {
-        if (!hasPolled) await pollWinPod();
+        if (!hasPolled) await pollAirToss();
         if (ports.has(port)) pushStateToPort(port, meta);
       });
     } else if (msg?.type === "telemetry") {
@@ -220,7 +220,7 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 
   ensurePrefsLoaded().then(async () => {
-    if (!hasPolled) await pollWinPod();
+    if (!hasPolled) await pollAirToss();
     if (ports.has(port)) {
       pushStateToPort(port, meta);
       ensurePolling();
@@ -232,12 +232,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
     await ensurePrefsLoaded();
     if (msg?.type === "get-state") {
-      await pollWinPod();
+      await pollAirToss();
       const host = typeof msg.host === "string" ? msg.host : "";
       const telemetry = summarizeTabTelemetry(msg.tabId);
       sendResponse({
         prefs,
-        winpod: winpodStatus,
+        airtoss: airtossStatus,
         delayMs: computeDelayForHost(host),
         ...telemetry
       });
@@ -254,7 +254,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await chrome.storage.local.set(prefs);
       broadcastState();
       const host = typeof msg.host === "string" ? msg.host : "";
-      sendResponse({ prefs, winpod: winpodStatus, delayMs: computeDelayForHost(host) });
+      sendResponse({ prefs, airtoss: airtossStatus, delayMs: computeDelayForHost(host) });
       return;
     }
 

@@ -9,7 +9,7 @@
     <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)'==''">$(SelfContained)</WindowsAppSDKSelfContained>
     <UseWinUI>true</UseWinUI>
     <Platforms>x64</Platforms>
-    <ApplicationIcon>../Assets/WinPod.ico</ApplicationIcon>
+    <ApplicationIcon>../Assets/AirToss.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <DebugType Condition="'$(Configuration)'=='Release'">none</DebugType>

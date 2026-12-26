@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace WinPod;
+namespace AirToss;
 
 internal enum UpdateStatus { UpToDate, UpdateAvailable, NetworkError }
 
@@ -79,9 +79,9 @@ internal sealed record UpdateCheckResult(
 
 internal static partial class UpdateChecker
 {
-    public const string RepoUrl = "https://github.com/aerheriusnovus-del/WinPod";
-    public const string LatestReleaseUrl = "https://github.com/aerheriusnovus-del/WinPod/releases/latest";
-    public const string ApiLatestUrl = "https://api.github.com/repos/aerheriusnovus-del/WinPod/releases/latest";
+    public const string RepoUrl = "https://github.com/aerheriusnovus-del/AirToss";
+    public const string LatestReleaseUrl = "https://github.com/aerheriusnovus-del/AirToss/releases/latest";
+    public const string ApiLatestUrl = "https://api.github.com/repos/aerheriusnovus-del/AirToss/releases/latest";
     public const string VbCablePageUrl = "https://vb-audio.com/Cable/";
     public const string VbCableDirectZipUrl = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip";
 
@@ -102,7 +102,7 @@ internal static partial class UpdateChecker
             return $"{asmVersion.Major}.{asmVersion.Minor}.{Math.Max(0, asmVersion.Build)}";
         }
 
-        return "0.3.1";
+        return "0.5.0";
     }
 
     internal static SemanticVersion? ParseSemanticVersion(string? raw)
@@ -144,7 +144,7 @@ internal static partial class UpdateChecker
             Uri.TryCreate(candidate.Trim(), UriKind.Absolute, out var uri) &&
             uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
             uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
-            uri.AbsolutePath.StartsWith("/aerheriusnovus-del/WinPod/releases", StringComparison.OrdinalIgnoreCase))
+            uri.AbsolutePath.StartsWith("/aerheriusnovus-del/AirToss/releases", StringComparison.OrdinalIgnoreCase))
         {
             return uri.AbsoluteUri;
         }
@@ -153,7 +153,7 @@ internal static partial class UpdateChecker
 
     public static UpdateCheckResult Evaluate(string currentVersion, string? latestRaw, string? releaseUrl = null)
     {
-        var current = ParseSemanticVersion(currentVersion) ?? new SemanticVersion(0, 3, 0);
+        var current = ParseSemanticVersion(currentVersion) ?? new SemanticVersion(0, 5, 0);
         string currentText = current.ToString();
         var latest = ParseSemanticVersion(latestRaw);
         string targetUrl = SanitizeReleaseUrl(releaseUrl);
@@ -207,13 +207,13 @@ internal static partial class UpdateChecker
         TimeSpan? timeout = null,
         CancellationToken ct = default)
     {
-        string currentText = (ParseSemanticVersion(currentVersion) ?? new SemanticVersion(0, 3, 0)).ToString();
+        string currentText = (ParseSemanticVersion(currentVersion) ?? new SemanticVersion(0, 5, 0)).ToString();
         using var ownedHandler = handler is null ? new HttpClientHandler { AllowAutoRedirect = false } : null;
         using var client = new HttpClient(handler ?? ownedHandler!, disposeHandler: false)
         {
             Timeout = timeout ?? TimeSpan.FromSeconds(6)
         };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("WinPod", (ParseVersion(currentText) ?? new Version(0, 3, 0)).ToString()));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("AirToss", (ParseVersion(currentText) ?? new Version(0, 5, 0)).ToString()));
 
         try
         {

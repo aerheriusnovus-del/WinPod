@@ -1,4 +1,4 @@
-namespace WinPod;
+namespace AirToss;
 
 internal record OutputDevice(string Id, string Name, bool Cable, bool Auxiliary, bool Speaker);
 

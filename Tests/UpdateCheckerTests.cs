@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http;
 using System.Text;
-using WinPod;
+using AirToss;
 using Xunit;
 
-namespace WinPod.Tests;
+namespace AirToss.Tests;
 
 public sealed class UpdateCheckerTests
 {
@@ -13,9 +13,9 @@ public sealed class UpdateCheckerTests
     [InlineData("v0.2.0", 0, 2, 0)]
     [InlineData("v1.0.0-beta.2", 1, 0, 0)]
     [InlineData("0.3.0+abc1234", 0, 3, 0)]
-    [InlineData("https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.0", 0, 3, 0)]
-    [InlineData("https://github.com/aerheriusnovus-del/WinPod/releases/tag/v1.3.0/", 1, 3, 0)]
-    [InlineData("https://github.com/aerheriusnovus-del/WinPod/releases/tag/v1.3.0/?utm_source=test#top", 1, 3, 0)]
+    [InlineData("https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.0", 0, 3, 0)]
+    [InlineData("https://github.com/aerheriusnovus-del/AirToss/releases/tag/v1.3.0/", 1, 3, 0)]
+    [InlineData("https://github.com/aerheriusnovus-del/AirToss/releases/tag/v1.3.0/?utm_source=test#top", 1, 3, 0)]
     public void ParseVersion_ParsesValidTagsAndReleaseUrls(string raw, int major, int minor, int patch)
     {
         var parsed = UpdateChecker.ParseVersion(raw);
@@ -30,7 +30,7 @@ public sealed class UpdateCheckerTests
     [InlineData("0.3.0-")]
     [InlineData("0.3.0-beta..1")]
     [InlineData("999999999999999999.0.0")]
-    [InlineData("https://github.com/aerheriusnovus-del/WinPod/releases")]
+    [InlineData("https://github.com/aerheriusnovus-del/AirToss/releases")]
     public void ParseVersion_ReturnsNullForInvalidInputs(string? raw)
     {
         Assert.Null(UpdateChecker.ParseVersion(raw));
@@ -77,12 +77,12 @@ public sealed class UpdateCheckerTests
         var result = UpdateChecker.Evaluate(
             "0.2.0",
             "v0.3.0",
-            "https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.0");
+            "https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.0");
 
         Assert.Equal(UpdateStatus.UpdateAvailable, result.Status);
         Assert.Equal("0.2.0", result.CurrentVersion);
         Assert.Equal("0.3.0", result.LatestVersion);
-        Assert.Equal("https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.0", result.ReleaseUrl);
+        Assert.Equal("https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.0", result.ReleaseUrl);
     }
 
     [Fact]
@@ -118,9 +118,9 @@ public sealed class UpdateCheckerTests
     }
 
     [Theory]
-    [InlineData("https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.1", "https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.1")]
-    [InlineData("https://evil.example/aerheriusnovus-del/WinPod/releases/tag/v9.9.9", UpdateChecker.LatestReleaseUrl)]
-    [InlineData("http://github.com/aerheriusnovus-del/WinPod/releases/tag/v9.9.9", UpdateChecker.LatestReleaseUrl)]
+    [InlineData("https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.1", "https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.1")]
+    [InlineData("https://evil.example/aerheriusnovus-del/AirToss/releases/tag/v9.9.9", UpdateChecker.LatestReleaseUrl)]
+    [InlineData("http://github.com/aerheriusnovus-del/AirToss/releases/tag/v9.9.9", UpdateChecker.LatestReleaseUrl)]
     [InlineData("javascript:alert(1)", UpdateChecker.LatestReleaseUrl)]
     public void SanitizeReleaseUrl_AllowsOnlyTrustedGitHubReleaseUrls(string candidate, string expected)
     {
@@ -134,14 +134,14 @@ public sealed class UpdateCheckerTests
         {
             Assert.Equal(HttpMethod.Head, req.Method);
             var res = new HttpResponseMessage(HttpStatusCode.Redirect);
-            res.Headers.Location = new Uri("/aerheriusnovus-del/WinPod/releases/tag/v0.3.1", UriKind.Relative);
+            res.Headers.Location = new Uri("/aerheriusnovus-del/AirToss/releases/tag/v0.3.1", UriKind.Relative);
             return res;
         });
 
         var result = await UpdateChecker.CheckLatestAsync("0.3.0", handler);
         Assert.Equal(UpdateStatus.UpdateAvailable, result.Status);
         Assert.Equal("0.3.1", result.LatestVersion);
-        Assert.Equal("https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.1", result.ReleaseUrl);
+        Assert.Equal("https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.1", result.ReleaseUrl);
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class UpdateCheckerTests
                 res.Headers.Location = new Uri("https://evil.example/releases/tag/v9.9.9");
                 return res;
             }
-            return JsonResponse(HttpStatusCode.OK, """{"tag_name":"v0.3.0","html_url":"https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.3.0","draft":false,"prerelease":false}""");
+            return JsonResponse(HttpStatusCode.OK, """{"tag_name":"v0.3.0","html_url":"https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.0","draft":false,"prerelease":false}""");
         });
 
         var result = await UpdateChecker.CheckLatestAsync("0.3.0", handler);
@@ -169,7 +169,7 @@ public sealed class UpdateCheckerTests
         using var handler = new StubHandler(req =>
         {
             if (req.Method == HttpMethod.Head) throw new HttpRequestException("proxy blocked HEAD");
-            return JsonResponse(HttpStatusCode.OK, """{"tag_name":"v0.4.0","html_url":"https://github.com/aerheriusnovus-del/WinPod/releases/tag/v0.4.0","draft":false,"prerelease":false}""");
+            return JsonResponse(HttpStatusCode.OK, """{"tag_name":"v0.4.0","html_url":"https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.4.0","draft":false,"prerelease":false}""");
         });
 
         var result = await UpdateChecker.CheckLatestAsync("0.3.0", handler);

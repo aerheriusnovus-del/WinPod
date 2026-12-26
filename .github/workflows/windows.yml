@@ -45,7 +45,7 @@ jobs:
         run: |
           cmd /c Native\build.cmd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $dspExe = Join-Path $env:TEMP 'winpod-equalizer-dsp.exe'
+          $dspExe = Join-Path $env:TEMP 'airtoss-equalizer-dsp.exe'
           cl /nologo /std:c++17 /O2 /EHsc /MT /utf-8 Verification\equalizer_dsp.cpp /Fe:"$dspExe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $dspExe
@@ -56,13 +56,13 @@ jobs:
         run: |
           cargo test --locked --manifest-path Engine\Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:WINPOD_SOAK_SECONDS = '3'
+          $env:AIRTOSS_SOAK_SECONDS = '3'
           cargo test --locked --manifest-path Engine\Cargo.toml --test soak -- --ignored --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run .NET unit tests
         run: |
-          dotnet test Tests\WinPod.Tests.csproj -c Release
+          dotnet test Tests\AirToss.Tests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run build script safety and browser extension tests
@@ -85,6 +85,6 @@ jobs:
       - name: Upload installer and portable artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: WinPod-Windows-x64
+          name: AirToss-Windows-x64
           path: dist-installer/*
           retention-days: 14

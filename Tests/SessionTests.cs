@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Threading.Channels;
-using WinPod.Core;
+using AirToss.Core;
 using Xunit;
-namespace AirFlash.Tests;
+namespace AirToss.Tests;
 
 public sealed class SessionTests
 {

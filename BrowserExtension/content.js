@@ -1,6 +1,6 @@
 (() => {
-  if (window.__winpodSyncInjected) return;
-  window.__winpodSyncInjected = true;
+  if (window.__airtossSyncInjected) return;
+  window.__airtossSyncInjected = true;
 
   let port = null;
   let reconnectTimer = null;
@@ -15,8 +15,8 @@
   const MIN_PER_MEDIA_BUDGET_BYTES = 32 * 1024 * 1024;
   const BYTES_PER_PIXEL = 4;
   const MAX_QUEUE_FRAMES = 240;
-  const WEBGL_HOOK_STORAGE_KEY = "__winpod_sync_webgl_active";
-  const WEBGL_HOOK_EVENT = "winpod-webgl-hook-state";
+  const WEBGL_HOOK_STORAGE_KEY = "__airtoss_sync_webgl_active";
+  const WEBGL_HOOK_EVENT = "airtoss-webgl-hook-state";
   const IS_BILIBILI = /(^|\.)bilibili\.com$/i.test(location.hostname || "");
 
   function estimateBitmapBytes(w, h) {
@@ -62,10 +62,10 @@
   }
 
   function showHud(text) {
-    let hud = document.getElementById("winpod-sync-hud");
+    let hud = document.getElementById("airtoss-sync-hud");
     if (!hud) {
       hud = document.createElement("div");
-      hud.id = "winpod-sync-hud";
+      hud.id = "airtoss-sync-hud";
       Object.assign(hud.style, {
         position: "fixed",
         top: "20px",
@@ -176,7 +176,7 @@
       if (!parent) return;
 
       const canvas = document.createElement("canvas");
-      canvas.setAttribute("data-winpod-sync", "1");
+      canvas.setAttribute("data-airtoss-sync", "1");
       Object.assign(canvas.style, {
         position: "absolute",
         pointerEvents: "none",
@@ -439,7 +439,7 @@
         const searchRoot = bwp.shadowRoot || bwp;
         const hasVideo = searchRoot.querySelector?.("video");
         if (!hasVideo) {
-          for (const c of searchRoot.querySelectorAll("canvas:not([data-winpod-sync])")) {
+          for (const c of searchRoot.querySelectorAll("canvas:not([data-airtoss-sync])")) {
             out.set(c, "canvas");
           }
         }
@@ -485,15 +485,16 @@
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
     try {
-      port = chrome.runtime.connect({ name: "winpod-video" });
+      port = chrome.runtime.connect({ name: "airtoss-video" });
       port.postMessage({ type: "hello", ...snapshotTelemetry() });
       port.onMessage.addListener((msg) => {
         if (msg?.type === "state") {
           desiredDelayMs = Number(msg.delayMs) || 0;
+          const appStatus = msg.airtoss ?? msg.winpod;
           const hookActive = Boolean(
             msg.prefs?.enabled &&
             !(location.hostname && msg.prefs?.disabledHosts?.[location.hostname]) &&
-            (!msg.prefs?.autoFollow || (msg.winpod?.online && msg.winpod?.active))
+            (!msg.prefs?.autoFollow || (appStatus?.online && appStatus?.active))
           );
           updateWebglHookState(hookActive);
           for (const ctrl of controllers.values()) {
@@ -655,7 +656,7 @@
     try {
       chrome.runtime.sendMessage({ type: "nudge-offset", delta, host: location.hostname }, (resp) => {
         if (chrome.runtime.lastError || !resp) return;
-        showHud(`WinPod 画面延迟：${resp.delayMs} ms`);
+        showHud(`AirToss 画面延迟：${resp.delayMs} ms`);
       });
     } catch {}
   });

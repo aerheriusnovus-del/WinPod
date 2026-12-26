@@ -1,7 +1,7 @@
 HomePod product photography
 
 Product images © Apple Inc. HomePod, HomePod mini and AirPlay are trademarks of Apple Inc.
-WinPod stores resized copies locally to illustrate the selected device and finish.
+AirToss stores resized copies locally to illustrate the selected device and finish.
 
 Source catalogue
 https://www.apple.com/shop/buy-homepod/homepod

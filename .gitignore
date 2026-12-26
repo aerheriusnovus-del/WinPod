@@ -1,9 +1,9 @@
 **/bin/
 **/obj/
 Engine/target/
-Engine/winpod-engine.exe
+Engine/airtoss-engine.exe
 Native/obj/
-Native/WinPod.Audio.dll
+Native/AirToss.Audio.dll
 Native/verify_dsp.exe
 dist/
 dist-installer/

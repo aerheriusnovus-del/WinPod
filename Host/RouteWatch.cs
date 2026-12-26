@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
-namespace WinPod;
+namespace AirToss;
 
 // Route callbacks also catch TUN policy changes that leave the local IP unchanged.
 internal sealed class RouteWatch : IDisposable

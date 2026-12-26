@@ -1,4 +1,4 @@
-namespace WinPod.Core;
+namespace AirToss.Core;
 
 /// <summary>
 /// Thread-safe save coalescer that keeps staged and in-flight edits alive across window close.
