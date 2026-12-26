@@ -102,7 +102,7 @@ internal static partial class UpdateChecker
             return $"{asmVersion.Major}.{asmVersion.Minor}.{Math.Max(0, asmVersion.Build)}";
         }
 
-        return "0.5.0";
+        return "1.0.0";
     }
 
     internal static SemanticVersion? ParseSemanticVersion(string? raw)
@@ -153,7 +153,7 @@ internal static partial class UpdateChecker
 
     public static UpdateCheckResult Evaluate(string currentVersion, string? latestRaw, string? releaseUrl = null)
     {
-        var current = ParseSemanticVersion(currentVersion) ?? new SemanticVersion(0, 5, 0);
+        var current = ParseSemanticVersion(currentVersion) ?? new SemanticVersion(1, 0, 0);
         string currentText = current.ToString();
         var latest = ParseSemanticVersion(latestRaw);
         string targetUrl = SanitizeReleaseUrl(releaseUrl);
@@ -207,13 +207,13 @@ internal static partial class UpdateChecker
         TimeSpan? timeout = null,
         CancellationToken ct = default)
     {
-        string currentText = (ParseSemanticVersion(currentVersion) ?? new SemanticVersion(0, 5, 0)).ToString();
+        string currentText = (ParseSemanticVersion(currentVersion) ?? new SemanticVersion(1, 0, 0)).ToString();
         using var ownedHandler = handler is null ? new HttpClientHandler { AllowAutoRedirect = false } : null;
         using var client = new HttpClient(handler ?? ownedHandler!, disposeHandler: false)
         {
             Timeout = timeout ?? TimeSpan.FromSeconds(6)
         };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("AirToss", (ParseVersion(currentText) ?? new Version(0, 5, 0)).ToString()));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("AirToss", (ParseVersion(currentText) ?? new Version(1, 0, 0)).ToString()));
 
         try
         {

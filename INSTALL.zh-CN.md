@@ -1,6 +1,6 @@
 # AirToss 中文安装指南
 
-> **更名提示**：**AirToss 原名 WinPod**。`v0.1.0`–`v0.4.0` 为旧名称 `WinPod` 历史安装包；安装新版 `AirToss-Setup-0.5.0-x64.exe` 时会自动检测旧名称 `WinPod` 并提示替换卸载，同时完整保留个人配置与 HomePod 配对凭据（首次启动 `AirToss` 时自动从 `%LOCALAPPDATA%\WinPod` 迁移到 `%LOCALAPPDATA%\AirToss`）。
+> **更名提示**：**AirToss 原名 WinPod**。`v0.1.0`–`v0.3.1` 为旧名称 `WinPod` 历史安装包；安装新版 `AirToss-Setup-1.0.0-x64.exe` 时会自动检测旧名称 `WinPod` 并提示替换卸载，同时完整保留个人配置与 HomePod 配对凭据（首次启动 `AirToss` 时自动从 `%LOCALAPPDATA%\WinPod` 迁移到 `%LOCALAPPDATA%\AirToss`）。
 
 本文介绍 AirToss 一键安装版（`AirToss-Setup-*-x64.exe`）的安装、更新检查、Windows SmartScreen 放行方法、虚拟声卡下载步骤及彻底卸载方法。
 

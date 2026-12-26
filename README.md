@@ -2,15 +2,15 @@
 
 <img src="Assets/AirToss.png" width="72" alt="AirToss">
 
-> **更名说明**：本项目原名 **WinPod**，自 **`v0.5.0`** 起正式更名为 **AirToss**。历史安装包 `v0.1.0`–`v0.4.0`（`WinPod-*`）为旧名称归档版本；安装新版 `AirToss-Setup-0.5.0-x64.exe` 时会自动识别本机的旧名称 `WinPod` 并提示替换卸载，同时完整保留并自动迁移 `%LOCALAPPDATA%\WinPod` 中的个人配置、均衡器规则与 HomePod 配对凭据到 `%LOCALAPPDATA%\AirToss`。
+> **更名说明**：本项目原名 **WinPod**，自 **`v1.0.0`** 正式版起统一更名为 **AirToss**。历史安装包 `v0.1.0`–`v0.3.1`（`WinPod-*`）为旧名称归档版本；安装新版 `AirToss-Setup-1.0.0-x64.exe` 时会自动识别本机的旧名称 `WinPod` 并提示替换卸载，同时完整保留并自动迁移 `%LOCALAPPDATA%\WinPod` 中的个人配置、均衡器规则与 HomePod 配对凭据到 `%LOCALAPPDATA%\AirToss`。
 
 AirToss 是一个面向 Windows 11 的开源工具，可以把系统音频或指定应用的音频通过局域网 AirPlay 2 发送到 HomePod，并支持 Windows 音量键、逐程序路由、均衡器、音画校准和浏览器视频同步。
 
 部分功能依赖 Windows 内部版本、音频设备、虚拟声卡、浏览器和局域网环境。
 
-**当前版本：`v0.5.0`** · **平台：Windows 11 x64** · **许可：GPL-3.0-or-later**
+**当前版本：`v1.0.0`** · **平台：Windows 11 x64** · **许可：GPL-3.0-or-later**
 
-[下载 v0.5.0 一键安装版（x64）](https://github.com/aerheriusnovus-del/AirToss/releases/download/v0.5.0/AirToss-Setup-0.5.0-x64.exe) · [便携 ZIP 版](https://github.com/aerheriusnovus-del/AirToss/releases/download/v0.5.0/AirToss-Portable-0.5.0-x64.zip) · [全部 Releases](https://github.com/aerheriusnovus-del/AirToss/releases) · [中文安装指南](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
+[下载 v1.0.0 一键安装版（x64）](https://github.com/aerheriusnovus-del/AirToss/releases/download/v1.0.0/AirToss-Setup-1.0.0-x64.exe) · [便携 ZIP 版](https://github.com/aerheriusnovus-del/AirToss/releases/download/v1.0.0/AirToss-Portable-1.0.0-x64.zip) · [全部 Releases](https://github.com/aerheriusnovus-del/AirToss/releases) · [中文安装指南](INSTALL.zh-CN.md) · [浏览器同步扩展](BrowserExtension/README.md)
 
 | 功能 | 用户能得到什么 |
 | --- | --- |
@@ -40,7 +40,7 @@ AirToss 是一个面向 Windows 11 的开源工具，可以把系统音频或指
 
 - **系统与指定应用音频发送**（`已实现` / `依赖真实设备`）：通过局域网 AirPlay 2 将 Windows 回环采集到的音频发送到 HomePod 或 HomePod mini（支持 `44.1 kHz` / `48 kHz`）。
 - **设备发现与手动添加**（`已实现` / `依赖真实设备`）：通过 Windows DNS-SD（mDNS）自动发现 `_airplay._tcp.local` 与 `_raop._tcp.local` 服务，支持按冷却与退避策略解析并自动取消超时请求；也支持手动输入 IPv4 地址和端口（默认 `7000`）。
-- **单音箱与立体声对**（`已实现` / `依赖真实设备` / `尚未充分验证`）：可识别 Apple 家庭已配对的立体声组，也支持把两台在线独立音箱组合为自定义立体声对（需要两台成员同时在线）。自 `v0.4.0` 起，拥有唯一主音箱（leader）的完整立体声组已解除 `windowsMaster` 音量/静音就绪拦截；该路径已通过单元测试，但真实双 HomePod 联调仍需实机验证。
+- **单音箱与立体声对**（`已实现` / `依赖真实设备` / `尚未充分验证`）：可识别 Apple 家庭已配对的立体声组，也支持把两台在线独立音箱组合为自定义立体声对（需要两台成员同时在线）。自 `v1.0.0` 起，拥有唯一主音箱（leader）的完整立体声组已解除 `windowsMaster` 音量/静音就绪拦截；该路径已通过单元测试，但真实双 HomePod 联调仍需实机验证。
 - **连接、断开与恢复**（`已实现` / `依赖真实设备`）：断开时恢复本地输出和音量；遇到反馈超时或对端断开等故障时，跳过对已失效套接字的阻塞 `TEARDOWN`，更快进入重连流程。
 
 ### 声音路由与混音台
@@ -72,7 +72,7 @@ AirToss 是一个面向 Windows 11 的开源工具，可以把系统音频或指
 
 ### 后台自动化、托盘与快捷键
 
-- **托盘常驻与关闭保护**（`已实现`）：关闭主窗口后托盘宿主继续运行，播放不中断；`v0.4.0` 引入 `PendingSaveCoalescer`，在关闭窗口前对防抖中的静音断开分钟数、常规/自动化设置与未提交延迟执行有界刷新（最多等待 `1.5 s`），降低关窗丢改动的风险。
+- **托盘常驻与关闭保护**（`已实现`）：关闭主窗口后托盘宿主继续运行，播放不中断；`v1.0.0` 引入 `PendingSaveCoalescer`，在关闭窗口前对防抖中的静音断开分钟数、常规/自动化设置与未提交延迟执行有界刷新（最多等待 `1.5 s`），降低关窗丢改动的风险。
 - **自动化选项**（`已实现`）：支持开机静默启动到托盘（`--tray`）、发现上次音箱后自动连回、静音 `1–240` 分钟自动断开（支持每日时段及跨午夜，如 `23:00–07:00`）、音箱占用检测与自动避让（基于 mDNS `flags` 与 RTSP `/info`，本机断开 20 秒内重连不触发避让）。
 - **路由变化自愈**（`已实现` / `需要额外配置`）：监听到目标音箱 IP 的本地源路径变化，在切换代理 TUN 或网络恢复后尝试重连；若代理规则接管了局域网或 mDNS 流量，请将局域网网段设为直连。
 - **全局快捷键**（`已实现`）：默认 `Ctrl + Alt + H`（连接/断开）与 `Ctrl + Alt + W`（打开/前置主窗口），支持在设置页改键或清除。
@@ -94,7 +94,7 @@ AirToss 是一个面向 Windows 11 的开源工具，可以把系统音频或指
 
 ## 快速开始
 
-1. 从 [GitHub Releases](https://github.com/aerheriusnovus-del/AirToss/releases) 下载 `AirToss-Setup-0.5.0-x64.exe`（推荐）或便携包 `AirToss-Portable-0.5.0-x64.zip`。
+1. 从 [GitHub Releases](https://github.com/aerheriusnovus-del/AirToss/releases) 下载 `AirToss-Setup-1.0.0-x64.exe`（推荐）或便携包 `AirToss-Portable-1.0.0-x64.zip`。
 2. 确认 Windows 电脑与 HomePod 位于**同一局域网**。
 3. 启动 AirToss（若本机装有旧名称 `WinPod`，安装器会提示自动替换并保留配置）。
 4. 在「播放」页选择自动发现的音箱，或通过「管理」手动填写 IPv4 地址和端口（默认 `7000`）。
@@ -191,7 +191,7 @@ pwsh -NoProfile -File .\Build-Installer.ps1 -BuildPortableZip
 pwsh -NoProfile -File .\Sync-DesktopShortcut.ps1
 ```
 
-`build.ps1` 支持 `-SkipNative`、`-SkipEngine`、`-Output <目录>` 与 `-ForceCleanOutput`。自 `v0.4.0` 起，清理已有 `-Output` 目录前会执行安全检查，拒绝盘符根目录、仓库根目录及祖先目录、系统/用户目录、含 `.git`/`.sln`/`.csproj` 的目录和含 `unins000.exe`/`.dat` 的已安装目录。
+`build.ps1` 支持 `-SkipNative`、`-SkipEngine`、`-Output <目录>` 与 `-ForceCleanOutput`。自 `v1.0.0` 起，清理已有 `-Output` 目录前会执行安全检查，拒绝盘符根目录、仓库根目录及祖先目录、系统/用户目录、含 `.git`/`.sln`/`.csproj` 的目录和含 `unins000.exe`/`.dat` 的已安装目录。
 
 运行期配置、混音规则与配对凭据存放在 `%LOCALAPPDATA%\AirToss`（首次启动自动从旧目录 `%LOCALAPPDATA%\WinPod` 迁移）。
 
@@ -229,8 +229,7 @@ pwsh -NoProfile -File .\Tests\smoke.ps1 -WithWindow
 
 完整变更见 [GitHub Releases](https://github.com/aerheriusnovus-del/AirToss/releases)。
 
-- **[v0.5.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.5.0)**：项目正式由 **WinPod** 更名为 **AirToss**（含仓库、安装包、可执行文件、命名空间、管道与浏览器扩展 `v1.4.0`）；新增 `LegacyMigration` 自动无损迁移 `%LOCALAPPDATA%\WinPod` 个人配置与 HomePod DPAPI 配对凭据；安装器新增旧名称 `WinPod` 检测与明确提示，支持延迟静默卸载并保留数据；为全部历史 `WinPod` Release 添加旧名称归档提示。
-- **[v0.4.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.4.0)**（旧名称 WinPod）：修复 mDNS `Browse → Resolve` 风暴与线程/句柄泄漏、`StudioMixer` 空规则轮询、启动旧时间戳欠载误报及故障断连阻塞 `TEARDOWN`；升级重采样/软限幅/TPDF 抖动/Catmull-Rom 漂移缓冲与 `-0.1 dBFS` 峰值限制；改进运行记录多维图表、HomePod 图标抗摩尔纹缩放和 `1 ms` 延迟滚轮；完成 7 项审查修复（立体声主音量链路、统一 `2000 ms` 范围、关窗保存合并、EQ 写失败回滚、`build.ps1` 安全防护、WebGL hook 按需启停、扩展 `256 MiB` 字节预算）；重写产品导向 README。
+- **[v1.0.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v1.0.0)**（正式版）：项目正式由 **WinPod** 更名为 **AirToss**（仓库、安装包、可执行文件、命名空间、IPC 管道与浏览器扩展 `v1.4.0`）；新增 `LegacyMigration` 自动无损迁移 `%LOCALAPPDATA%\WinPod` 个人配置与 HomePod DPAPI 配对凭据，安装器自动检测旧名称 `WinPod` 并引导延迟静默卸载；整合修复 mDNS `Browse → Resolve` 风暴与线程/句柄泄漏、`StudioMixer` 空规则轮询、启动旧时间戳欠载误报及故障断连阻塞 `TEARDOWN`；升级重采样/软限幅/TPDF 抖动/Catmull-Rom 漂移缓冲与 `-0.1 dBFS` 峰值限制；改进运行记录多维图表、HomePod 图标抗摩尔纹缩放与 `1 ms` 延迟滚轮；包含全部 7 项工程审查修复（立体声主音量链路、统一 `2000 ms` 范围、关窗保存合并、EQ 写失败回滚、`build.ps1` 安全防护、WebGL hook 按需启停、扩展 `256 MiB` 字节预算）。
 - **[v0.3.1](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.1)**（旧名称 WinPod）：全局调节条悬停滚轮微调、窄窗侧边栏对齐与选中态优化、设置页改为即时生效并移除保存栏、统一字族与 `Tabular` 数字对齐。
 - **[v0.3.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.3.0)**（旧名称 WinPod）：合并 `v0.2.1` 安装器与冲突修复并加固安装生命周期（延迟卸载与会话级进程退出）、中性深灰三段式桌面布局、WASAPI 同驱动冲突防护与热插拔恢复、`BrowserBridge` 安全收紧、MV3 扩展优化以及 `InstallerTests.ps1` / GitHub Actions CI。
 - **[v0.2.0](https://github.com/aerheriusnovus-del/AirToss/releases/tag/v0.2.0)**（旧名称 WinPod）：新增免虚拟声卡直连与单线 EQ 路由、音画校准器与 `BrowserExtension`、定时静音断开与立体声对管理、桌面界面重构。
